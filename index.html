@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#7EC0EE">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Meadowfield">
+<title>Meadowfield</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="labels"></div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div class="topbars">
+    <button class="pill bar coin" id="coinBar" aria-label="Wallet">
+      <span class="ico coinico"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#F0C53A" stroke="#C99A1A" stroke-width="3"/><circle cx="20" cy="20" r="12.5" fill="#F7D560"/><path d="M20 11l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-2.9-5.4 2.9 1.1-6-4.5-4.2 6.1-.8z" fill="#E0A91E"/></svg></span>
+      <span class="track"><span class="fill" id="coinFill"></span><span class="txt" id="coinTxt">$0</span></span>
+    </button>
+    <button class="pill bar star" id="starBar" aria-label="Airport level">
+      <span class="ico starico"><svg viewBox="0 0 40 40"><path d="M20 3l5.1 10.7 11.7 1.6-8.6 8.1 2.1 11.6L20 29.4 9.7 35l2.1-11.6-8.6-8.1 11.7-1.6z" fill="#F5C531" stroke="#D99B12" stroke-width="2.2" stroke-linejoin="round"/></svg></span>
+      <span class="track"><span class="fill" id="starFill"></span><span class="txt" id="starTxt">Lv 1</span></span>
+    </button>
+  </div>
+  <div class="chips">
+    <button class="chip" id="wxChip"><span id="wxIco">☀️</span><span id="wxTxt">Clear</span></button>
+    <button class="chip" id="clockChip"><span id="clockTxt">--:--</span></button>
+    <button class="chip test" id="speedChip" aria-label="Time speed">⏩ Time 1×</button>
+    <button class="chip hidden" id="netChip" aria-label="Play together"></button>
+    <button class="chip" id="gearBtn" aria-label="Settings">⚙️</button>
+  </div>
+  <div class="tmode" id="tmodeTag">TEST MODE</div>
+  <div class="presence hidden" id="presence"></div>
+  <div class="pauseveil hidden" id="pauseVeil"><div class="pausecard"><div class="pb1">⏸ Field paused</div><div class="pb2" id="pauseTxt"></div><div class="pb3">Your taps will go through when the host is back. Reconnecting automatically…</div></div></div>
+
+  <button class="portrait me" id="mePortrait" aria-label="You"></button>
+  <div class="ptag me" id="meTag"></div>
+  <div class="rightcol">
+    <button class="portrait partner" id="partnerPortrait" aria-label="Partner"></button>
+    <div class="ptag partner" id="partnerTag"></div>
+    <button class="round bubble" id="notesBtn" aria-label="Notes"><svg viewBox="0 0 40 40"><path d="M8 9h24a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H19l-7 6v-6H8a5 5 0 0 1-5-5V14a5 5 0 0 1 5-5z" fill="#3D8CD9"/><rect x="10" y="15" width="20" height="3" rx="1.5" fill="#fff"/><rect x="10" y="21" width="14" height="3" rx="1.5" fill="#fff"/></svg><span class="badge" id="notesBadge"></span></button>
+    <button class="round" id="radioBtn" aria-label="Radio"><span class="emo">📻</span><span class="badge" id="radioBadge"></span></button>
+    <button class="round" id="goalsBtn" aria-label="Goals"><span class="emo">🎯</span><span class="badge green" id="goalsBadge"></span></button>
+    <button class="round" id="feedBtn" aria-label="Activity feed"><svg viewBox="0 0 40 40"><rect x="9" y="10" width="22" height="3.4" rx="1.7" fill="#3D8CD9"/><rect x="9" y="18.3" width="22" height="3.4" rx="1.7" fill="#3D8CD9"/><rect x="9" y="26.6" width="15" height="3.4" rx="1.7" fill="#3D8CD9"/></svg><span class="badge" id="feedBadge"></span></button>
+  </div>
+
+  <div id="coach" class="coach hidden"></div>
+  <div id="toasts"></div>
+
+  <div id="stick" class="stick"><div class="knob" id="knob"></div></div>
+  <button id="hammer" class="hammer" aria-label="Build"><svg viewBox="0 0 64 64"><g transform="rotate(-38 32 32)"><rect x="29" y="22" width="7" height="34" rx="3.5" fill="#fff"/><path d="M16 12h26c3 0 6 2 6 5v6c0 2-2 3-4 3H16c-2 0-3-1-3-3v-8c0-2 1-3 3-3z" fill="#fff"/><path d="M42 12l9 3v8l-9 3z" fill="#E9F1FA"/></g></svg></button>
+  <button id="moveBtn" class="movebtn" aria-label="Build mode: move things"><span class="mi">✋</span><span class="ml">Move</span></button>
+  <div class="actions">
+    <button id="action2" class="act alt hidden"></button>
+    <button id="action1" class="act hidden"></button>
+  </div>
+  <div class="camtools">
+    <button class="mini" id="rotL" aria-label="Rotate left">⟲</button>
+    <button class="mini" id="recenter" aria-label="Recenter">◎</button>
+    <button class="mini" id="rotR" aria-label="Rotate right">⟳</button>
+  </div>
+
+  <div id="reticle" class="reticle" aria-hidden="true"></div>
+  <div id="buildBar" class="buildbar hidden">
+    <div class="bb-top"><span id="bbName">Taxiway</span><span id="bbCost"></span></div>
+    <div class="bb-hint" id="bbHint">Drag on the ground</div>
+    <div class="bb-width hidden" id="bbWidth"><span>Width</span><button data-wd="1">Narrow</button><button data-wd="2" class="on">Standard</button><button data-wd="3">Wide</button></div>
+    <div class="bb-btns">
+      <button id="bbSnap" class="bbtn on">Snap</button>
+      <button id="bbBest" class="bbtn hidden">Best spot</button>
+      <button id="bbRot" class="bbtn">Rotate</button>
+      <button id="bbUndo" class="bbtn">Undo</button>
+      <button id="bbCancel" class="bbtn cancel hidden">Cancel</button>
+      <button id="bbOk" class="bbtn go hidden">Place</button>
+      <button id="bbDone" class="bbtn done">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- bottom sheet -->
+<div id="sheetWrap" class="sheetwrap hidden"><div class="scrim" id="scrim"></div><div class="sheet" id="sheet"></div></div>
+
+<!-- join / title (update 30: three buttons; Play / Load / Customize are their own screens) -->
+<div id="join" class="join">
+  <button class="acctpill" id="acctPill" aria-label="Account"><span class="ap-ico" id="acctIco">👤</span><span id="acctTxt">Sign in</span></button>
+  <div class="joincard home" id="scrHome">
+    <div class="logo"><span class="logo-plane">✈︎</span> Meadowfield</div>
+    <div class="sub">A cozy co-op airport on the grass edge of Bellwater</div>
+    <div class="homebtns">
+      <button class="big blue" id="playBtn"><span class="bi">▶</span> Play</button>
+      <button class="big" id="loadBtn"><span class="bi">📂</span> Load</button>
+      <button class="big" id="custBtn"><span class="bi">🎨</span> Customize</button>
+    </div>
+    <div class="fine" id="homeNote"></div>
+  </div>
+  <div class="joincard screen hidden" id="scrPlay">
+    <div class="scrhead"><button class="back" id="playBack">‹ Back</button><div class="scrt">Play</div><span class="scrsp"></span></div>
+    <div id="contBox"></div>
+    <label class="lbl">Your name</label>
+    <input id="nameIn" maxlength="16" placeholder="e.g. Adrian" autocomplete="off">
+    <label class="lbl">Airport name <span class="opt">(for a new airport)</span></label>
+    <input id="apIn" maxlength="28" placeholder="e.g. Meadowfield Municipal" autocomplete="off">
+    <button class="big blue" id="createBtn">Create an airport</button>
+    <div class="fine">Changing your look? Tap Back, then Customize.</div>
+  </div>
+  <div class="joincard screen hidden" id="scrLoad">
+    <div class="scrhead"><button class="back" id="loadBack">‹ Back</button><div class="scrt">Load</div><span class="scrsp"></span></div>
+    <div class="syncstrip" id="syncStrip"></div>
+    <div class="lbl">Saved airports</div>
+    <div id="saves" class="savelist"></div>
+    <div class="lbl" style="margin-top:14px">Join a co-op room</div>
+    <div class="joinrow"><input id="codeIn" maxlength="6" placeholder="ROOM CODE (5)" autocomplete="off" autocapitalize="characters"><button class="big" id="joinBtn">Join</button></div>
+    <input id="joinName" class="joinname" maxlength="16" placeholder="Your name" autocomplete="off" aria-label="Your name">
+    <div class="fine" id="joinNote">Playing together? The host taps <b>Invite</b> → <b>Play together</b> and shares the <b>5-letter room code</b>. Enter it here and tap Join.</div>
+  </div>
+  <div class="joincard screen hidden" id="scrCust">
+    <div class="scrhead"><button class="back" id="custBack">‹ Back</button><div class="scrt">Customize</div><span class="scrsp"></span></div>
+    <label class="lbl">Your name</label>
+    <input id="custName" maxlength="16" placeholder="e.g. Adrian" autocomplete="off">
+    <label class="lbl" style="margin-top:12px">Your look</label>
+    <div id="avHost" class="avhost"></div>
+  </div>
+  <div class="authmodal hidden" id="authModal"><div class="authcard" id="authCard"></div></div>
+</div>
+<div id="fatal" class="fatal hidden"></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
