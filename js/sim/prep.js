@@ -7,6 +7,7 @@ import { rwyEnds, feed, emit, earn, addXP, onceEvery } from './sim.js';
 import * as WX from './weather.js';
 import { fmtMoney } from './util.js';
 import { introOn } from './intro.js';
+import { weatherStationTier } from './u33.js';
 
 export const hasPlow = (S) => S.vehicles.some(v => v.type === 'plow');
 export const snowReady = (S) => hasPlow(S) && S.crews.snow > 0;
@@ -33,7 +34,11 @@ export function seasonProgress(S) {
 export function prepNudges(S) {
   const out = [];
   if (!runways(S).length) return out;
-  const ends = runwayEnds(S), fc = S.weather.periods.slice(1, 4);
+  const tier = weatherStationTier(S);
+  if (tier <= 0) return out;   // update 33: forecast & advance warnings unlock once a Weather Station is built
+  WX.ensureForecast(S);
+  const maxP = [0, 8, 12, 28][tier] || 8;
+  const ends = runwayEnds(S), fc = S.weather.periods.slice(1, 1 + maxP);
   const L = S.level;
   const fog = fc.find(p => p.kind === 'fog');
   if (fog) {
@@ -53,7 +58,7 @@ export function prepNudges(S) {
       ? { key: 'low:' + low.start, icon: '☁️', ok: false, tab: 'build', text: `Low clouds ${whenTxt(S, low)}: RWY ${bad.map(e => e.n).join(', ')} needs PAPI + approach lights (Lv3, ${fmtMoney(BUILD.papi.cost)} each) to stay open.` }
       : { key: 'lowok:' + low.start, icon: '☁️', ok: true, text: `Low clouds ${whenTxt(S, low)}: your runway ends have PAPI or an ILS, so arrivals continue.` });
   }
-  const snow = fc.find(p => p.kind === 'snow');
+  const snow = fc.find(p => p.kind === 'snow' || p.kind === 'heavysnow' || p.kind === 'icestorm');
   const seasonsAhead = WX.seasonIndex(S) === 3 && seasonProgress(S).daysLeft < 2.5;   // Fall -> Winter
   if (snow || seasonsAhead) {
     const missing = [!hasPlow(S) ? `buy a snowplow (Lv${VEHICLES.plow.level}, ${fmtMoney(VEHICLES.plow.cost)})` : '', !S.crews.snow ? 'hire a snow crew' : ''].filter(Boolean).join(' and ');
@@ -63,7 +68,7 @@ export function prepNudges(S) {
       ? { key: 'snowok:' + (snow ? snow.start : 'w' + WX.seasonIndex(S) + Math.floor((WX.gameNow(S) - S.epoch) / 86400000 / 5)), icon: '❄️', ok: true, text: `${head}: your plow and snow crew are ready.` }
       : { key: 'snow:' + (snow ? snow.start : 'w' + Math.floor((WX.gameNow(S) - S.epoch) / 86400000 / 5)), icon: '❄️', ok: false, tab: hasPlow(S) ? 'crew' : 'vehicles', text: `${head}: ${missing} so runways reopen fast.` });
   }
-  const storm = fc.find(p => p.kind === 'storm');
+  const storm = fc.find(p => p.kind === 'storm' || p.kind === 'tstorm');
   if (storm && Object.values(S.contracts || {}).some(c => c.state === 'active')) {
     out.push(fireCover(S)
       ? { key: 'stormok:' + storm.start, icon: '⛈️', ok: true, text: `Storm ${whenTxt(S, storm)}: expect ground stops. Your fire cover is ready.` }

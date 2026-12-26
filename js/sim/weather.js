@@ -90,17 +90,47 @@ export function seasonIndex(S, t = gameNow(S)) {
 }
 export function seasonName(S, t) { return SEASONS[seasonIndex(S, t)]; }
 
-export function genPeriod(S, start, forceKind) {
+export const MAX_FORECAST_PERIODS = 29;   // current period + 28 future 6h periods = 7 days max
+
+export function genPeriod(S, start, forceKind, prevKind = null) {
   const si = seasonIndex(S, start);
-  const kind = forceKind || weighted(S, SEASON_WEIGHTS[si]);
+  let kind = forceKind;
+  if (!kind) {
+    const lv = (S && S.level) || 1;
+    const prevSevere = prevKind === 'tstorm' || prevKind === 'heavysnow' || prevKind === 'icestorm';
+    // update 33: rarer severe weather that scales gently with airport level (never two severe periods back-to-back)
+    const sevChance = prevSevere || lv < 4 ? 0 : lv < 7 ? 0.045 : lv < 12 ? 0.075 : 0.11;
+    if (sevChance > 0 && rnd(S) < sevChance) {
+      if (si === 0) kind = lv >= 7 && rnd(S) < 0.45 ? 'icestorm' : 'heavysnow';
+      else if (si === 1) kind = lv >= 7 && rnd(S) < 0.30 ? 'icestorm' : (lv >= 5 ? 'tstorm' : 'storm');
+      else if (si === 2) kind = lv >= 5 ? 'tstorm' : 'storm';
+      else kind = lv >= 5 && rnd(S) < 0.55 ? 'tstorm' : 'heavysnow';
+    } else {
+      kind = weighted(S, SEASON_WEIGHTS[si]);
+    }
+  }
   let windKt;
-  if (kind === 'windy') windKt = Math.round(rr(S, 22, 32));
-  else if (kind === 'storm') windKt = Math.round(rr(S, 15, 30));
+  if (kind === 'tstorm') windKt = Math.round(rr(S, 22, 36));
+  else if (kind === 'windy') windKt = Math.round(rr(S, 22, 32));
+  else if (kind === 'storm' || kind === 'icestorm') windKt = Math.round(rr(S, 16, 30));
+  else if (kind === 'heavysnow') windKt = Math.round(rr(S, 14, 24));
   else windKt = Math.round(rr(S, 3, 13));
   // prevailing westerlies with variation
   let windDir = Math.round((270 + rr(S, -110, 110) + 360) % 360 / 10) * 10 || 360;
-  const tempF = Math.round(SEASON_TEMP_F[si] + rr(S, -8, 8) + (kind === 'snow' ? -6 : 0));
-  return { kind, windDir, windKt, tempF: kind === 'snow' ? Math.min(tempF, 30) : tempF, start, end: start + WEATHER_PERIOD_S * 1000 };
+  let tempF = Math.round(SEASON_TEMP_F[si] + rr(S, -8, 8) + (kind === 'snow' || kind === 'heavysnow' ? -6 : 0));
+  if (kind === 'snow' || kind === 'heavysnow') tempF = Math.min(tempF, 28);
+  if (kind === 'icestorm') tempF = Math.min(tempF, 30);
+  return { kind, windDir, windKt, tempF, start, end: start + WEATHER_PERIOD_S * 1000 };
+}
+
+export function ensureForecast(S) {
+  if (!S || !S.weather || !Array.isArray(S.weather.periods) || !S.weather.periods.length) return;
+  const P = S.weather.periods;
+  while (P.length < MAX_FORECAST_PERIODS) {
+    const last = P[P.length - 1];
+    P.push(genPeriod(S, last.end, null, last.kind));
+  }
+  if (P.length > MAX_FORECAST_PERIODS) P.length = MAX_FORECAST_PERIODS;
 }
 
 export function initWeather(S) {
@@ -108,7 +138,7 @@ export function initWeather(S) {
   const periods = [];
   // first period always pleasant so the first session shows a working field
   periods.push(genPeriod(S, start, 'clear'));
-  for (let i = 1; i < 4; i++) periods.push(genPeriod(S, periods[i - 1].end));
+  for (let i = 1; i < MAX_FORECAST_PERIODS; i++) periods.push(genPeriod(S, periods[i - 1].end, null, periods[i - 1].kind));
   return { periods, snowCover: 0, wet: 0 };
 }
 
@@ -122,7 +152,7 @@ export function advance(S, now = gameNow(S), forceKind) {
   else { W.periods[0].start = now; W.periods[0].end = now + WEATHER_PERIOD_S * 1000; }
   // re-chain following periods
   for (let i = 1; i < W.periods.length; i++) { W.periods[i].start = W.periods[i - 1].end; W.periods[i].end = W.periods[i].start + WEATHER_PERIOD_S * 1000; }
-  while (W.periods.length < 4) W.periods.push(genPeriod(S, W.periods[W.periods.length - 1].end));
+  while (W.periods.length < MAX_FORECAST_PERIODS) W.periods.push(genPeriod(S, W.periods[W.periods.length - 1].end, null, W.periods[W.periods.length - 1].kind));
   return { prev, next: W.periods[0] };
 }
 
@@ -161,7 +191,7 @@ export function sunInfo(S, t = gameNow(S)) {
 // cells come and go on a real-time beat (a 60 s cycle, ~26 s overhead) whatever the clock speed
 export function stormActive(S, t = gameNow(S)) {
   const w = current(S);
-  if (w.kind !== 'storm') return false;
+  if (w.kind !== 'storm' && w.kind !== 'tstorm') return false;
   const real = Math.max(0, realBetween(S, w.start, t));
   return (real % 60) < 26;
 }

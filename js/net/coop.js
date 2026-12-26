@@ -275,7 +275,7 @@ export class HostTransport extends LocalTransport {
     const S = this.S;
     return [S.ver.layout, S.ver.land, S.feed.length, S.ls ? S.ls.cars.length + ':' + S.ls.nid : '', S.notes.length, S.level, S.speed, S.testMode, S.players.A.vehicle, S.players.B.vehicle, S.players.A.inside, S.players.B.inside, S.players.A.fuelJob ? S.players.A.fuelJob.fid : '', S.players.B.fuelJob ? S.players.B.fuelJob.fid : '', S.inside ? S.inside.nid + ':' + (S.inside.ver || 0) + ':' + S.inside.tasks.length + ':' + S.inside.slots : '', S.crews ? (S.crews.agent || 0) + ':' + (S.crews.screener || 0) + ':' + (S.crews.mech || 0) : '', S.mx ? S.mx.n : '', S.players.A.mxJob ? S.players.A.mxJob.fid : '', S.players.B.mxJob ? S.players.B.mxJob.fid : '',   // update 25: the mechanic's walks and hands-on inspections
       S.players.A.outfit, S.players.B.outfit, avKey(S.players.A.av), avKey(S.players.B.av),   // (update 26: these four were stuck inside the comment above since update 25)
-      S.u26 ? S.u26.saved + ':' + S.u26.frost + ':' + S.u26.cancels + ':' + (S.u26.hotelLast ? S.u26.hotelLast.t : '') : '',   // update 26: de-icing saves, frost delays, cancellations, the hotel's night
+      S.u26 ? S.u26.saved + ':' + S.u26.frost + ':' + S.u26.cancels : '',   // update 26: de-icing saves, frost delays, cancellations
       S.flights.map(f => f.id + f.phase + (f.fueled ? 1 : 0) + (f.bags ? 1 : 0) + (f.req ? 1 : 0) + (f.cleared ? 1 : 0) + (f.mx ? (f.mx.done ? 'M' : 'm') : '') + (f.dz ? f.dz.st : '')).join(','), S.vehicles.map(v => v.id + (v.driver || '') + (v.crew ? v.crew.st : '')).join(','), S.crews ? CREW_SIG(S) : '', S.intro ? JSON.stringify([S.intro.step, S.intro.fix, S.intro.fid]) : ''].join('|');
   }
   sendMotion() {
@@ -413,7 +413,7 @@ export class GuestTransport {
       if (m.a) this.ip.push('H', m.t, m.a);
       this.lock = !!m.lock;
       this.dropAcked(m.k || 0);
-      // update 31: 1 real s = 2.4 game min now, so keep the guest's clock close to the host's (dusk, rent, the hotel's night)
+      // update 31: keep the guest's clock close to the host's (dusk, rent)
       { const d = (m.s || 0) - this.S.simTime; if (Math.abs(d) > 1500) this.S.simTime = m.s; else if (Math.abs(d) > 150) this.S.simTime += d * 0.1; }
       const E = events(this.S);
       for (const e of m.e || []) E.push(e);
@@ -423,6 +423,7 @@ export class GuestTransport {
   }
   dropAcked(k) { this.pending = this.pending.filter(c => c.seq > k); }
   applySnap(N, k) {
+    if (N && Array.isArray(N.objects)) N.objects = N.objects.filter(o => !(o.type === 'building' && o.kind === 'hotel'));
     const O = this.S, me = this.me;
     this.dropAcked(k);
     if (O) {

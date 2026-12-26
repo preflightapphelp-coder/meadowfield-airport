@@ -16,12 +16,12 @@ const hourNow = (S) => { if (Math.abs(S.simTime - _hr.t) > 2000) _hr = { t: S.si
 const introRunning = (S) => !!(S.intro && S.intro.step !== 'done');
 
 // ------------------------------------------------------------------ state (filled in by upgrade26 in world.js)
-export function u26Init() { return { v: 1, saved: 0, frost: 0, cancels: 0, cancelSaves: 0, day: { land: 0, late: 0, cargo: 0 }, hotelNext: null, hotelLast: null }; }
+export function u26Init() { return { v: 1, saved: 0, frost: 0, cancels: 0, cancelSaves: 0, day: { land: 0, late: 0, cargo: 0 } }; }
 function U(S) { if (!S.u26 || typeof S.u26 !== 'object') S.u26 = u26Init(); if (!S.u26.day) S.u26.day = { land: S.stats ? S.stats.landings : 0, late: 0, cargo: 0 }; return S.u26; }
 
 // ------------------------------------------------------------------ De-icing Pad & Snowplow Barn
 // icing: snow, or 32°F or colder (frost on the wings)
-export function icing(S) { const w = WX.current(S); return !!w && (w.kind === 'snow' || w.tempF <= 32); }
+export function icing(S) { const w = WX.current(S); return !!w && (w.kind === 'snow' || w.kind === 'heavysnow' || w.kind === 'icestorm' || w.tempF <= 32); }
 // a parked plane that is ready to go: de-iced on the pad (on time + bonus) or a frost delay; returns the seconds to wait
 export function frostCheck(S, f, H) {
   if (f.iceDone) return f.frostWait || 0;
@@ -29,13 +29,14 @@ export function frostCheck(S, f, H) {
   if (!icing(S) || introRunning(S) || f.arcFirst || f.special === 'medevac') return 0;
   const D = U26.deice, sz = AC[f.cls].size, u = U(S);
   if (has(S, 'deicepad')) {
-    const bonus = f.biz ? D.bizBonus : (D.bonus[sz] || 40), xp = D.xp[sz] || 3;
+    const wk = WX.current(S)?.kind, mult = wk === 'icestorm' ? 1.5 : wk === 'heavysnow' ? 1.35 : 1;
+    const bonus = Math.round((f.biz ? D.bizBonus : (D.bonus[sz] || 40)) * mult), xp = D.xp[sz] || 3;
     f.deiced = 'pad'; u.saved++;
     H.earn(S, bonus, 'winter'); H.addXP(S, xp, 'winter');
     if (H.onceEvery(S, 'u26deice', 300)) H.feed(S, 'weather', `❄️ ${f.call} was de-iced on the pad and left on time: no frost delay (+${fmtMoney(inc(bonus))} winter on-time bonus, +${xp} XP).`, false, null, f.id);
     return 0;
   }
-  let w = D.wait[sz] || 30;
+  let w = (D.wait[sz] || 30) * (WX.current(S)?.kind === 'icestorm' ? 1.35 : 1);
   if (S.vehicles.some(v => v.type === 'deice')) w *= D.truckCut;
   f.frostWait = w; f.deiced = 'wait'; u.frost++;
   const first = !u.frostTip; u.frostTip = true;
@@ -107,33 +108,6 @@ export function onParked26(S, f, H) {
 }
 export function onOutcome26(S, ontime) { if (!ontime && S.u26) U(S).day.late++; }
 
-// ------------------------------------------------------------------ Airport Hotel: rooms booked every night
-export function hotelEstimate(S, nights = 1) {
-  const n = count(S, 'hotel'); if (!n) return { rooms: 0, rate: U26.hotel.rate, total: 0, cap: 0 };
-  const H = U26.hotel, d = U(S).day, land = Math.max(0, (S.stats.landings || 0) - (d.land || 0));
-  const flown = (land * H.perLanding + Math.min(H.lateCap, d.late || 0) * H.perLate + (d.cargo || 0) * H.perCargo) / Math.max(1, nights);
-  const cap = H.rooms * n, rooms = Math.min(cap, Math.round(H.base + S.level * H.perLevel + flown));
-  return { rooms, rate: H.rate, total: rooms * H.rate * nights, cap, land, late: d.late || 0, cargo: d.cargo || 0 };
-}
-export function hotelTick(S, live, H) {
-  const u = U(S);
-  if (!has(S, 'hotel')) { u.hotelNext = null; return; }
-  if (!Number.isFinite(u.hotelNext)) {   // first night from now on; today's counters start now
-    u.hotelNext = WX.gameNow(S) + (24 - WX.localHour(S)) * 3600000;   // update 31: game-clock midnight
-    u.day = { land: S.stats.landings || 0, late: 0, cargo: 0 };
-    return;
-  }
-  const g = WX.gameNow(S);
-  if (g < u.hotelNext) return;
-  const nights = 1 + Math.floor((g - u.hotelNext) / 86400000);
-  u.hotelNext += nights * 86400000;
-  const E = hotelEstimate(S, nights);
-  u.day = { land: S.stats.landings || 0, late: 0, cargo: 0 };
-  if (!E.total) return;
-  const paid = H.earn(S, E.total * WX.paceK, 'hotel');   // away: the old once-per-real-day pace
-  u.hotelLast = { rooms: E.rooms, total: paid, nights, t: S.simTime };
-  if (live) H.feed(S, 'money', `🏨 Airport Hotel: ${E.rooms} room${E.rooms === 1 ? '' : 's'} booked tonight by crews, late arrivals and delayed travelers (+${fmtMoney(paid)}).`, true);
-}
 
 // ------------------------------------------------------------------ Airport Subway: the elevated people-mover track and train
 // The spur leaves the end of the platform, curves round and runs straight out to a portal at the nearest edge of the map

@@ -11,6 +11,7 @@ import { standWidth } from '../sim/graph.js';
 import { TWY_W, RWY_W, hwyRow, occMap, laneCellMap, APRON_KINDS, hangarFront } from '../sim/blocks.js';
 import { fillet, quarter, rect, halfCell, cellRect, cellMid, driveway, drawDriveway, gridDir, terminalApron, hangarApron, N4, RD, KERB, PAD_COL, PAD_JOINT, DASH } from './joins.js';
 import { hwyZ, hwyEastX, roadNet, landDoor, spurEnd } from '../sim/landside.js';
+import { isHolidayRush } from '../sim/u33.js';
 import { landsideItems } from './people.js';
 import * as WX from '../sim/weather.js';
 import { avKey } from '../sim/avatar.js';
@@ -380,12 +381,13 @@ function buildPavement(S) {
     let net = null; try { net = roadNet(S); } catch (e) { }
     // driveways first: they decide which way each serving road square opens
     const drives = [], extra = new Map();
-    if (net) for (const t of [...net.terms.filter(t => t.cell), ...(net.svc || [])]) {
-      const dw = driveway(t.o, t.cell); if (!dw || !dw.ok || !dw.legs.length) continue;
+    if (net) for (const t of [...net.terms.filter(t => t.drawCell || t.cell), ...(net.svc || [])]) {
+      const tc = t.drawCell || t.cell;
+      const dw = driveway(t.o, tc); if (!dw || !dw.ok || !dw.legs.length) continue;
       drives.push([t.o, dw]);
       const g = dw.legs[0], d = gridDir({ x: g.b.x - g.a.x, z: g.b.z - g.a.z });
-      if (!extra.has(t.cell)) extra.set(t.cell, []);
-      extra.get(t.cell).push(d[0] + ',' + d[1]);
+      if (!extra.has(tc)) extra.set(tc, []);
+      extra.get(tc).push(d[0] + ',' + d[1]);
     }
     for (const [o, dw] of drives) drawDriveway(m, o, dw, YR);
     for (const b of S.blocks || []) if (b.k === 'road') {
@@ -435,10 +437,11 @@ function buildPavement(S) {
       // which sides have a road square beside them, and where (the driveway opening is cut there)
       const open = { W: [], E: [], S: [], N: [] };
       for (let i = 0; i < 2; i++) {
-        if (kindAt(b.gx - 1, b.gz + i) === 'road') open.W.push(z0 + 5 + i * 10);
-        if (kindAt(b.gx + 2, b.gz + i) === 'road') open.E.push(z0 + 5 + i * 10);
-        if (kindAt(b.gx + i, b.gz - 1) === 'road') open.S.push(x0 + 5 + i * 10);
-        if (kindAt(b.gx + i, b.gz + 2) === 'road') open.N.push(x0 + 5 + i * 10);
+        const kw = kindAt(b.gx - 1, b.gz + i), ke = kindAt(b.gx + 2, b.gz + i), ks = kindAt(b.gx + i, b.gz - 1), kn = kindAt(b.gx + i, b.gz + 2);
+        if (kw === 'road' || kw === 'lot') open.W.push(z0 + 5 + i * 10);
+        if (ke === 'road' || ke === 'lot') open.E.push(z0 + 5 + i * 10);
+        if (ks === 'road' || ks === 'lot') open.S.push(x0 + 5 + i * 10);
+        if (kn === 'road' || kn === 'lot') open.N.push(x0 + 5 + i * 10);
       }
       rect(m, x0 + 0.2, z0 + 0.2, x1 - 0.2, z1 - 0.2, YR - 0.004, KERB);
       rect(m, x0 + 0.9, z0 + 0.9, x1 - 0.9, z1 - 0.9, YR, '#666B71');
@@ -754,8 +757,9 @@ export class World3D {
     for (const b of S.objects) if (b.type === 'building') {
       const sel = ui.highlight === b.id;
       const wn = worn(S, b);
-      const bk = 'b:' + b.kind + (wn ? ':worn' : '');   // update 29: built through buildingMeshLit, which notes its lamps and lit windows for the night glows
-      items.push({ mesh: this.get(bk, () => buildingMeshLit(bk, () => buildingMesh(b.kind, wn))), m: trs(b.x, 0, b.z, b.yaw), over: sel ? [1, 0.85, 0.3, 0.25] : null, blanket: true });
+      const tr = b.kind === 'weatherstation' ? Math.max(1, Math.min(3, Math.round(b.tier || 1))) : 0;
+      const bk = 'b:' + b.kind + (wn ? ':worn' : '') + (tr ? ':t' + tr : '');
+      items.push({ mesh: this.get(bk, () => buildingMeshLit(bk, () => buildingMesh(b.kind, wn, tr || 1))), m: trs(b.x, 0, b.z, b.yaw), over: sel ? [1, 0.85, 0.3, 0.25] : null, blanket: true });
     }
     // update 26: the people mover's elevated spur to the map edge (one cached mesh per station) and its train, off the shared clock
     {
@@ -775,6 +779,106 @@ export class World3D {
         }
       }
     }
+
+    // update 33: helicopters (Helipad), catering trucks (Catering Kitchen), shuttle buses (Long-Term Parking), & light Holiday Rush decor
+    if (S.u33) {
+      const now = S.simTime || 0;
+      // 1) Helicopters visiting Helipad
+      for (const h of S.u33.helis || []) {
+        const dur = Math.max(1, h.tEnd - h.t0), u = (now - h.t0) / dur;
+        if (u < 0 || u > 1) continue;
+        let dist = 0, alt = 0.35, yaw = h.ang + Math.PI;
+        if (u < 0.35) { const t = u / 0.35, s = 1 - t; dist = s * s * 95; alt = 0.35 + s * 24; }
+        else if (u > 0.7) { const t = (u - 0.7) / 0.3; dist = t * t * 95; alt = 0.35 + t * 26; yaw = h.ang; }
+        const hx = h.x + Math.cos(h.ang) * dist, hz = h.z + Math.sin(h.ang) * dist;
+        const hk = 'u33heli:' + h.kind;
+        items.push({
+          mesh: this.get(hk, () => {
+            const mb = new MB();
+            const col = h.kind === 'medevac' ? '#D63E38' : h.kind === 'news' ? '#2F78C8' : '#E5A823';
+            mb.box(0, 0.9, 0, 1.8, 1.4, 3.6, col);
+            mb.box(0, 1.2, 1.3, 1.5, 0.8, 1.1, '#9CC8E8', { emi: 0.4 });
+            mb.box(0, 1.1, -3.2, 0.45, 0.45, 3.2, col);
+            mb.box(0, 1.5, -4.6, 0.14, 1.0, 0.6, '#FFFFFF');
+            for (const sx of [-0.9, 0.9]) mb.box(sx, 0.12, 0, 0.14, 0.14, 3.2, '#3A3D42');
+            mb.cyl(0, 1.7, 0, 0.12, 0.45, '#3A3D42', { seg: 6 });
+            mb.box(0, 2.15, 0, 6.2, 0.06, 0.25, '#2A2D32');
+            mb.box(0, 2.15, 0, 0.25, 0.06, 6.2, '#2A2D32');
+            return mb;
+          }),
+          m: trs(hx, alt, hz, yaw),
+        });
+      }
+      // 2) Catering trucks driving to parked jets
+      for (const ct of S.u33.caters || []) {
+        const dur = Math.max(1, ct.tEnd - ct.t0), u = (now - ct.t0) / dur;
+        if (u < 0 || u > 1) continue;
+        const p = u < 0.35 ? u / 0.35 : u > 0.65 ? 1 - (u - 0.65) / 0.35 : 1;
+        const cx = ct.sx + (ct.tx - ct.sx) * p, cz = ct.sz + (ct.tz - ct.sz) * p;
+        const yaw = Math.atan2(ct.tx - ct.sx, ct.tz - ct.sz) + (u > 0.65 ? Math.PI : 0);
+        items.push({
+          mesh: this.get('u33cater', () => {
+            const mb = new MB();
+            mb.box(0, 0.6, -0.4, 2.1, 2.0, 4.2, '#F4F6F8');
+            mb.box(0, 1.4, -0.4, 2.14, 0.45, 4.24, '#F08A2C');
+            mb.box(0, 0.5, 2.1, 1.9, 1.5, 1.4, '#FFFFFF');
+            mb.box(0, 1.1, 2.82, 1.6, 0.6, 0.08, '#9CC8E8', { emi: 0.3 });
+            return mb;
+          }),
+          m: trs(cx, 0.1, cz, yaw),
+        });
+      }
+      // 3) Shuttle buses driving along fixed roads between Long-Term Parking and terminals
+      for (const sh of S.u33.shuttles || []) {
+        const pts = sh.pts; if (!pts || pts.length < 2) continue;
+        const dur = Math.max(1, sh.tEnd - sh.t0), u = (now - sh.t0) / dur;
+        if (u < 0 || u > 1) continue;
+        const trip = u < 0.5 ? u * 2 : (1 - u) * 2;
+        let tot = 0; for (let i = 1; i < pts.length; i++) tot += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+        let d = trip * tot, seg = 1;
+        while (seg < pts.length - 1 && d > Math.hypot(pts[seg].x - pts[seg - 1].x, pts[seg].z - pts[seg - 1].z)) {
+          d -= Math.hypot(pts[seg].x - pts[seg - 1].x, pts[seg].z - pts[seg - 1].z); seg++;
+        }
+        const a = pts[seg - 1], b = pts[seg], len = Math.hypot(b.x - a.x, b.z - a.z) || 1, f = Math.min(1, d / len);
+        const sx = a.x + (b.x - a.x) * f, sz = a.z + (b.z - a.z) * f;
+        const yaw = Math.atan2(b.x - a.x, b.z - a.z) + (u >= 0.5 ? Math.PI : 0);
+        items.push({
+          mesh: this.get('u33shuttle', () => {
+            const mb = new MB();
+            mb.box(0, 0.55, 0, 2.3, 2.1, 6.2, '#FFFFFF');
+            mb.box(0, 0.85, 0, 2.34, 0.55, 6.24, '#2F6FD0');
+            mb.box(0, 1.55, 0, 2.36, 0.65, 5.2, '#9CC8E8', { emi: 0.45 });
+            return mb;
+          }),
+          m: trs(sx, 0.1, sz, yaw),
+        });
+      }
+      // 4) Late-December Holiday Rush light decorations (small festive evergreens near terminals & Pilot Shack — no music)
+      if (isHolidayRush(S)) {
+        for (const b of S.objects) {
+          if (b.type !== 'building' || !['shack', 'regional', 'commuter', 'mainline', 'hub'].includes(b.kind)) continue;
+          const co = Math.cos(b.yaw), si = Math.sin(b.yaw);
+          for (const side of [-1, 1]) {
+            const lx = side * (b.w / 2 + 2.2), lz = -b.d / 2 - 2.0;
+            const wx = b.x + lx * co + lz * si, wz = b.z - lx * si + lz * co;
+            items.push({
+              mesh: this.get('u33holtree', () => {
+                const mb = new MB();
+                mb.cyl(0, 0, 0, 0.3, 1.0, '#6E4A2A', { seg: 6 });
+                mb.cone(0, 0.9, 0, 1.7, 2.4, '#2D6B3B', { seg: 7 });
+                mb.cone(0, 2.4, 0, 1.2, 2.0, '#347A44', { seg: 7 });
+                mb.sph(0, 4.5, 0, 0.32, 0.32, 0.32, '#FFD95A', { emi: 1.4 });
+                mb.sph(0.9, 1.6, 0.5, 0.2, 0.2, 0.2, '#FF4A4A', { emi: 1.2 });
+                mb.sph(-0.8, 2.2, -0.4, 0.2, 0.2, 0.2, '#4AA8FF', { emi: 1.2 });
+                return mb;
+              }),
+              m: trs(wx, 0, wz, 0),
+            });
+          }
+        }
+      }
+    }
+
     // rotating airport beacon on every tower (update 29: the classic drum, green lens and clear lens back to back, ~12 rpm; its
     // flashes and beams are glow sprites in particles(), so it reads at dusk, at night and in the murk)
     const beacon = this.get('beacon29', () => beaconMesh());

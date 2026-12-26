@@ -22,7 +22,9 @@ import { HIRE_FEE_DAYS, vehicleCost, LANDSIDE, acFor, U25, BIZ } from '../sim/da
 import { truckGal, fuelSources, fuelCostOf } from '../sim/u25.js';   // update 25
 import { roadNet as roadNet25 } from '../sim/landside.js';
 import { U26 } from '../sim/data.js';   // update 26
-import { hotelEstimate, icing, rentalConnected, cargoHours, trainState } from '../sim/u26.js';
+import { icing, rentalConnected, cargoHours, trainState } from '../sim/u26.js';
+import { U33 } from '../sim/data.js';
+import { weatherStationTier, isHolidayRush, lightningHold, emergDef } from '../sim/u33.js';
 import { buildGoalView } from '../sim/u31.js';   // update 31
 import { inc, LEVEL_UP_BONUS, INCOME_MULT } from '../sim/data.js';   // update 31: amounts shown = doubled income
 // update 20: build tray categories (one shown at a time) and the Inside tab's
@@ -30,7 +32,7 @@ export const BUILD_CATS = [
   { id: 'paving', icon: '🛣️', name: 'Paving', keys: ['runway', 'taxiway', 'road', 'pad', 'pave'] },
   { id: 'stands', icon: '🅿️', name: 'Stands', keys: ['standS', 'standM', 'standL', 'lot'] },
   { id: 'terminals', icon: '🏢', name: 'Terminals', keys: ['shack', 'regional', 'commuter', 'mainline', 'hub'] },
-  { id: 'buildings', icon: '🏗️', name: 'Buildings', keys: ['thangar', 'hangar', 'tower', 'fuelpump', 'fuelfarm', 'flightschool', 'diner', 'mxhangar', 'fbo', 'deicepad', 'rental', 'cargo', 'garage', 'hotel', 'subway', 'firestation'] },   // update 25: + Flight School, Diner, Maintenance Hangar, FBO; update 26: + De-icing Pad, Rental Cars, Cargo Hangar, Garage, Hotel, Subway
+  { id: 'buildings', icon: '🏗️', name: 'Buildings', keys: ['thangar', 'hangar', 'tower', 'fuelpump', 'fuelfarm', 'flightschool', 'diner', 'mxhangar', 'fbo', 'deicepad', 'rental', 'cargo', 'garage', 'subway', 'firestation', 'weatherstation', 'obsdeck', 'skydive', 'helipad', 'celllot', 'security', 'museum', 'catering', 'longpark', 'solarfarm', 'mover', 'crewbase'] },   // update 25: + Flight School, Diner, Maintenance Hangar, FBO; update 26: + De-icing Pad, Rental Cars, Cargo Hangar, Garage, Subway
   { id: 'navaids', icon: '📡', name: 'Nav aids', keys: ['ils', 'papi'] },
 ];
 export const INSIDE_CATS = [
@@ -315,7 +317,47 @@ export class UI {
   }
 
   // ------------------------------------------------------------ coach marks
+
+  renderU33Hud() {
+    const S = this.S; if (!S) return;
+    // 1) Lightning hold / Holiday Rush compact status banner
+    const ban = $('u33Banner');
+    if (ban) {
+      if (lightningHold(S)) {
+        ban.textContent = '⚡ Lightning hold — ramp crews taking cover';
+        ban.className = 'u33-banner bolt';
+      } else if (isHolidayRush(S)) {
+        ban.textContent = '🎄 Holiday Rush · +30% traffic · +25% pax · +20% fares';
+        ban.className = 'u33-banner';
+      } else {
+        ban.className = 'u33-banner hidden';
+      }
+    }
+    // 2) Active Emergency Quick-Response Card
+    const ec = $('emergCard');
+    if (!ec) return;
+    const em = S.u33 && S.u33.emerg;
+    if (!em || this.open) { ec.classList.add('hidden'); this._emKey = ''; return; }
+    const def = emergDef(em.kind);
+    if (!def) { ec.classList.add('hidden'); return; }
+    const sec = Math.max(0, Math.ceil(em.ttl || 0));
+    const key = em.id + ':' + Math.floor(sec / 2);
+    if (this._emKey === key) return;
+    this._emKey = key;
+    ec.classList.remove('hidden');
+    ec.innerHTML = `<div class="emerg-head"><span>${def.icon} ${esc(def.title)}</span><span>${sec}s</span></div>
+      <div class="emerg-desc">${esc(def.desc(S, em))}</div>
+      <div class="emerg-btns">${def.choices.map((ch, idx) => `<button class="emerg-btn ${idx === 0 ? 'primary' : ''}" data-em="${ch.id}"><span>${esc(ch.label)}</span><small>${esc(ch.hint)}</small></button>`).join('')}</div>`;
+    ec.querySelectorAll('[data-em]').forEach(btn => {
+      btn.onclick = () => {
+        const r = this.g.T.send({ type: 'emergChoice', choice: btn.dataset.em });
+        if (r && r.ok) { this.toast(`Emergency handled! +${fmtMoney(r.paid)} · +${r.xp} XP`, 'imp'); ec.classList.add('hidden'); this._emKey = ''; }
+      };
+    });
+  }
+
   renderCoach() {
+    this.renderU33Hud();
     const S = this.S, el = $('coach'), I = S.intro;
     if (!I || I.step === 'done') { if (!this.renderArcCoach(el) && !this.renderCrewCoach(el) && !this.renderLandCoach(el)) el.classList.add('hidden'); return; }
     if (this.open || (this.g.mode === 'build' && I.step !== 'build')) { el.classList.add('hidden'); return; }
@@ -557,7 +599,7 @@ export class UI {
 
   // update 26: live numbers on the batch-2 buildings' info sheets
   u26Info(S, o) {
-    if (!['deicepad', 'rental', 'cargo', 'garage', 'hotel', 'subway'].includes(o.kind)) return '';
+    if (!['deicepad', 'rental', 'cargo', 'garage', 'subway'].includes(o.kind)) return '';
     const by = S.stats.by || {}, kv = (a, b) => `<div class="kv"><span>${a}</span><span>${b}</span></div>`, u = S.u26 || {};
     let net = null; try { net = roadNet25(S); } catch (e) { }
     const sv = net && (net.svc || []).find(t => t.id === o.id);
@@ -571,8 +613,41 @@ export class UI {
     if (o.kind === 'rental') h += kv('🚙 Renters so far', `${(S.stats.renters || 0).toLocaleString()} · ${fmtMoney(by.rental || 0)}`) + kv('Each airline arrival', `~${Math.round(U26.rental.share * 100)}% of passengers rent at ${fmtMoney(inc(U26.rental.fee[0]))}–${fmtMoney(inc(U26.rental.fee[1]))}; half of VIPs at ${fmtMoney(inc(U26.rental.bizFee))}`) + kv('Parking relief', sv && sv.conn ? `~${Math.round(U26.rental.returnShare * 100)}% of departing travelers return a rental (no space needed)` : 'Needs a road linked to Hwy 9');
     if (o.kind === 'cargo') { const live = S.flights.filter(f => f.cargo).length; h += kv('📦 Freighters', `${cargoHours(S) ? 'Flying now (9 pm–6 am)' : 'Overnight only, 9 pm–6 am'} · ${live} on the field`) + kv('Freight income so far', `${(S.stats.cargo || 0).toLocaleString()} flights · ${fmtMoney(by.freight || 0)}`) + kv('Each visit', `${fmtMoney(inc(U26.cargo.fee.regional))} freight handling (jet freighter ${fmtMoney(inc(U26.cargo.fee.jet))}) + landing, parking and fuel. Needs a free 🅿️ ramp stand`); }
     if (o.kind === 'garage') { const g = net && (net.garages || []).find(x => x.id === o.id), n = (S.ls && S.ls.cars || []).filter(c => c.g === o.id && S.simTime >= c.t0 && S.simTime <= c.t1).length; h += kv('🅿️ Cars parked', `${n} of ${U26.garage.spaces}${g && g.conn ? '' : ' (needs a road linked to Hwy 9)'}`) + kv('Garage income so far', `${fmtMoney(by.garage || 0)} at ${fmtMoney(inc(U26.garage.fee))} a car`); }
-    if (o.kind === 'hotel') { const E = hotelEstimate(S), L = u.hotelLast; h += kv('🏨 Tonight so far', `${E.rooms} of ${E.cap} rooms · ${fmtMoney(inc(E.total))} (${E.land} landings, ${E.late} late flights, ${E.cargo} freighters today)`) + kv('Room revenue so far', fmtMoney(by.hotel || 0) + (L ? ` · last night ${L.rooms} rooms, ${fmtMoney(L.total)}` : '')) + kv('How it grows', `${fmtMoney(inc(U26.hotel.rate))} a room; more rooms with airport level, landings, late flights and freighters`); }
     if (o.kind === 'subway') { let st = null; try { st = trainState(S, o); } catch (e) { } const nx = st ? (st.state === 'away' ? 'On its way from ' + st.T.edge : st.state === 'dwell' ? 'In the station now' : st.state === 'arriving' ? 'Arriving now' : 'Just left') : ''; h += kv('🚇 Train', nx) + kv('Travelers riding', `${(S.ls && S.ls.rode || 0).toLocaleString()} parties · ${fmtMoney(by.transit || 0)} in fares`) + kv('Effect', `~${Math.round(U26.subway.share * 100)}% of each flight's travelers come by train: no road or parking needed`); }
+    return h;
+  }
+
+
+  // update 33: live details + Weather Station 3-tier upgrade UI
+  u33Info(S, o) {
+    const k = o.kind;
+    if (!['weatherstation', 'obsdeck', 'skydive', 'helipad', 'celllot', 'security', 'museum', 'catering', 'longpark', 'solarfarm', 'mover', 'crewbase'].includes(k)) return '';
+    const by = S.stats.by || {}, kv = (a, b) => `<div class="kv"><span>${a}</span><span>${b}</span></div>`;
+    let h = '';
+    if (k === 'weatherstation') {
+      const tr = Math.max(1, Math.min(3, Math.round(o.tier || 1)));
+      const spec = U33.wxTiers[tr];
+      h += kv('📡 Current tier', `Tier ${tr}: ${spec.name}`)
+        + kv('🌤️ Forecast range', tr === 1 ? 'Today & Tomorrow (2 days)' : tr === 2 ? '3-Day Forecast' : '7-Day Forecast (max)');
+      if (tr < 3) {
+        const nxt = U33.wxTiers[tr + 1];
+        const locked = !S.testMode && S.level < nxt.level;
+        h += `<button class="big blue" id="upgWx" style="margin-top:8px;width:100%" ${locked ? 'disabled' : ''}>⬆️ Upgrade to Tier ${tr + 1}: ${nxt.name} (${locked ? 'Lv' + nxt.level : fmtMoney(nxt.cost)})</button>`;
+      } else {
+        h += kv('Status', '✅ Max tier — full 7-day Doppler forecast active');
+      }
+    }
+    if (k === 'helipad') h += kv('🚁 Chopper traffic', 'Medevac, news & scenic tour helicopters land here') + kv('Helipad revenue', fmtMoney(by.helipad || 0));
+    if (k === 'obsdeck') h += kv('🔭 Happiness boost', '+8% passenger happiness') + kv('Visitor donations', fmtMoney(by.obsdeck || 0));
+    if (k === 'museum') h += kv('🏛️ Ticket revenue', fmtMoney(by.museum || 0)) + kv('Daily sales', `+${fmtMoney(inc(U33.museum.nightly))}/day + tour groups`);
+    if (k === 'catering') h += kv('🍱 Catering revenue', fmtMoney(by.catering || 0)) + kv('Effect', 'Trucks service parked jets (+5% happiness)');
+    if (k === 'security') h += kv('🚔 Safety boost', '+8% safety · -15% gate wait') + kv('Incident bonuses', fmtMoney(by.security || 0));
+    if (k === 'mover') h += kv('🚝 Passenger boost', '+15% airline passenger fees + inter-terminal transfers');
+    if (k === 'celllot') h += kv('📱 Curb relief', `+${U33.celllot.spaces} landside pickup spaces when road-connected`);
+    if (k === 'solarfarm') h += kv('☀️ Cost savings', '-20% crew wages & wholesale fuel costs') + kv('Grid credits', fmtMoney(by.solar || 0));
+    if (k === 'skydive') h += kv('🪂 Drop zone', 'Clear-day tandem jump sorties') + kv('Jump fees', fmtMoney(by.skydive || 0));
+    if (k === 'crewbase') h += kv('🧑‍✈️ Airline bonus', '+20% airline landing & passenger payouts') + kv('Sim revenue', fmtMoney(by.crewbase || 0));
+    if (k === 'longpark') h += kv('🚌 Capacity', `+${U33.longpark.spaces} parking spaces + shuttle buses to terminals`);
     return h;
   }
 
@@ -696,7 +771,7 @@ export class UI {
           <div class="row"><div class="grow"><div class="t1">Level ${next}: ${LEVEL_XP[next].toLocaleString()} XP (you have ${S.xp.toLocaleString()})</div><div class="t2">${esc(LEVEL_UNLOCKS[next] || '')}</div></div></div>
           <div class="kv"><span>Max runway (career)</span><span>${runwayCapFt(lv).toLocaleString()} ft</span></div>
           <div class="kv"><span>Income so far</span><span>${fmtMoney(S.stats.income)}</span></div>
-          ${(() => { const by = S.stats.by || {}, tot = Math.max(1, S.stats.income), r = nightlyRent(S); const pc = (v) => Math.round((v || 0) / tot * 100) + '%'; return `<div class="kv"><span>⛽ Fuel sold</span><span>${fmtMoney(by.fuel || 0)} · ${pc(by.fuel)}</span></div><div class="kv"><span>⛽ Avgas bought</span><span>−${fmtMoney((S.stats.cost || {}).fuel || 0)}</span></div><div class="kv"><span>⛽ Fuel margin</span><span>${fmtMoney((by.fuel || 0) - ((S.stats.cost || {}).fuel || 0))}${by.fuel ? ' · ' + Math.round((1 - ((S.stats.cost || {}).fuel || 0) / by.fuel) * 100) + '%' : ' (GA fill: ' + fmtMoney(inc(AC.ga.fuel) - AC.ga.fuelCost) + ' each)'}</span></div><div class="kv"><span>🎁 Level-up bonuses</span><span>${fmtMoney(by.levelbonus || 0)}</span></div><div class="kv"><span>🏗️ Build goals</span><span>${fmtMoney(by.buildgoal || 0)}</span></div><div class="kv"><span>🌙 Overnight rent so far</span><span>${fmtMoney(by.rent || 0)}</span></div>${by.lessons ? `<div class="kv"><span>🎓 Flight School lessons</span><span>${fmtMoney(by.lessons)}</span></div>` : ''}${by.diner ? `<div class="kv"><span>🍔 Diner food</span><span>${fmtMoney(by.diner)}</span></div>` : ''}${by.maintenance ? `<div class="kv"><span>🔧 Maintenance jobs</span><span>${fmtMoney(by.maintenance)}</span></div>` : ''}${by.vip ? `<div class="kv"><span>💼 VIP passenger fees</span><span>${fmtMoney(by.vip)}</span></div>` : ''}${by.winter ? `<div class="kv"><span>❄️ Winter on-time bonuses</span><span>${fmtMoney(by.winter)}</span></div>` : ''}${by.rental ? `<div class="kv"><span>🚙 Rental cars</span><span>${fmtMoney(by.rental)}</span></div>` : ''}${by.freight ? `<div class="kv"><span>📦 Overnight freight</span><span>${fmtMoney(by.freight)}</span></div>` : ''}${by.garage ? `<div class="kv"><span>🅿️ Parking garage</span><span>${fmtMoney(by.garage)}</span></div>` : ''}${by.transit ? `<div class="kv"><span>🚇 Subway fares</span><span>${fmtMoney(by.transit)}</span></div>` : ''}${S.objects.some(o => o.type === 'building' && o.kind === 'hotel') ? (() => { const E = hotelEstimate(S); return `<div class="kv"><span>🏨 Hotel rooms</span><span>${fmtMoney(by.hotel || 0)} so far · tonight ~${E.rooms} rooms (${fmtMoney(inc(E.total))})</span></div>`; })() : ''}<div class="kv"><span>Rent tonight</span><span>${fmtMoney(inc(r.total))}${r.rows.length ? ' (' + r.rows.map(x => x.n + ' ' + x.name).join(', ') + ')' : ''}</span></div>`; })()}
+          ${(() => { const by = S.stats.by || {}, tot = Math.max(1, S.stats.income), r = nightlyRent(S); const pc = (v) => Math.round((v || 0) / tot * 100) + '%'; return `<div class="kv"><span>⛽ Fuel sold</span><span>${fmtMoney(by.fuel || 0)} · ${pc(by.fuel)}</span></div><div class="kv"><span>⛽ Avgas bought</span><span>−${fmtMoney((S.stats.cost || {}).fuel || 0)}</span></div><div class="kv"><span>⛽ Fuel margin</span><span>${fmtMoney((by.fuel || 0) - ((S.stats.cost || {}).fuel || 0))}${by.fuel ? ' · ' + Math.round((1 - ((S.stats.cost || {}).fuel || 0) / by.fuel) * 100) + '%' : ' (GA fill: ' + fmtMoney(inc(AC.ga.fuel) - AC.ga.fuelCost) + ' each)'}</span></div><div class="kv"><span>🎁 Level-up bonuses</span><span>${fmtMoney(by.levelbonus || 0)}</span></div><div class="kv"><span>🏗️ Build goals</span><span>${fmtMoney(by.buildgoal || 0)}</span></div><div class="kv"><span>🌙 Overnight rent so far</span><span>${fmtMoney(by.rent || 0)}</span></div>${by.lessons ? `<div class="kv"><span>🎓 Flight School lessons</span><span>${fmtMoney(by.lessons)}</span></div>` : ''}${by.diner ? `<div class="kv"><span>🍔 Diner food</span><span>${fmtMoney(by.diner)}</span></div>` : ''}${by.maintenance ? `<div class="kv"><span>🔧 Maintenance jobs</span><span>${fmtMoney(by.maintenance)}</span></div>` : ''}${by.vip ? `<div class="kv"><span>💼 VIP passenger fees</span><span>${fmtMoney(by.vip)}</span></div>` : ''}${by.winter ? `<div class="kv"><span>❄️ Winter on-time bonuses</span><span>${fmtMoney(by.winter)}</span></div>` : ''}${by.rental ? `<div class="kv"><span>🚙 Rental cars</span><span>${fmtMoney(by.rental)}</span></div>` : ''}${by.freight ? `<div class="kv"><span>📦 Overnight freight</span><span>${fmtMoney(by.freight)}</span></div>` : ''}${by.garage ? `<div class="kv"><span>🅿️ Parking garage</span><span>${fmtMoney(by.garage)}</span></div>` : ''}${by.transit ? `<div class="kv"><span>🚇 Subway fares</span><span>${fmtMoney(by.transit)}</span></div>` : ''}<div class="kv"><span>Rent tonight</span><span>${fmtMoney(inc(r.total))}${r.rows.length ? ' (' + r.rows.map(x => x.n + ' ' + x.name).join(', ') + ')' : ''}</span></div>`; })()}
           ${this.landsideRows()}
           <div class="kv"><span>Crew pay so far</span><span>${fmtMoney(S.stats.wages)}</span></div>
           <p class="muted">XP: GA landing 8, regional 15, mainline 25, widebody 40; builds 15/40/100; repairs 20–40; weather survived 10–30; contract week 75.</p>`;
@@ -825,7 +900,7 @@ export class UI {
         const dc = this.g.disconnected();
         html = this.head(B.icon + ' ' + B.name) + `<div class="row"><div class="grow"><div class="t1">${esc(B.desc)}</div><div class="t2">${o.starter ? 'Part of the starter field' : o.by ? 'Built by ' + esc(S.players[o.by].name || 'a player') : ''}</div></div></div>
           ${gates.map(gs => `<div class="kv"><span>${gs.label}</span><span>${S.standOcc[gs.id] ? 'occupied' : dc.includes(gs.id) ? '⚠ not connected' : 'free'}</span></div>`).join('')}
-          ${this.u25Info(S, o)}${this.u26Info(S, o)}
+          ${this.u25Info(S, o)}${this.u26Info(S, o)}${this.u33Info(S, o)}
           ${tierOf(o) ? (() => { const rs = roomState(S, o, false), jobs = openTasks(S, o.id).length; return `<div class="kv"><span>Inside</span><span>${rs ? rs.items.length : 0} items · ~$${spendPerPax(S, o).toFixed(2)}/traveler${jobs ? ` · 🔧 ${jobs} job${jobs > 1 ? 's' : ''}` : ''}</span></div>`; })() : ''}
           <div style="display:flex;gap:8px;margin-top:8px">${tierOf(o) && S.players[this.g.me].inside !== o.id ? '<button class="big green" id="goInside">🚪 Go inside</button>' : ''}<button class="big blue" id="pinHere">💬 Leave a note here</button></div>`;
       }
@@ -838,6 +913,7 @@ export class UI {
       if ($('fxClear')) $('fxClear').onclick = () => { this.g.T.send({ type: 'clear', fid: o.id }); this.closeSheet(); };
       if ($('walkThere')) $('walkThere').onclick = () => { this.g.T.send({ type: 'walkTo', x: o.x, z: o.z }); this.g.cam.follow = true; this.closeSheet(); };
       if ($('goInside')) $('goInside').onclick = () => { this.closeSheet(); this.g.walkIn(o); };
+      if ($('upgWx')) $('upgWx').onclick = () => { const r = this.g.T.send({ type: 'upgradeBuilding', id: o.id }); this.toast(r.ok ? `Upgraded to Tier ${r.tier}!` : r.why, r.ok ? 'imp' : 'bad'); if (r.ok) render(); };
       if ($('pinHere')) $('pinHere').onclick = () => {
         const pin = ent.kind === 'vehicle' ? { type: 'vehicle', id: o.id, label: 'the ' + VEHICLES[o.type].name.toLowerCase() } : { type: 'object', id: o.id, label: BUILD[o.kind].name };
         this.openNotes(null, pin);
@@ -946,13 +1022,39 @@ export class UI {
         const st = rwyStatus(S, r, E, 'ga', 'arr'), wc = WX.windComponents(S, E.hdg);
         return `<div class="kv"><span>RWY ${E.num}${r.ils[E.key] ? ' · ILS' : r.apl && r.apl[E.key] ? ' · PAPI' : ' · no lights'}</span><span>${st.open ? '✅ open' : '⛔ ' + esc(st.why)} · ${wc.head >= 0 ? 'head' : 'tail'} ${Math.abs(Math.round(wc.head))} / cross ${Math.round(wc.cross)} kt</span></div>`;
       }).join('')).join('');
-      const fc = W.periods.slice(1, 4).map(p => `<div class="fcard"><div class="fbig">${WEATHER_KINDS[p.kind].icon}</div><div>${WX.localTimeStr(S, p.start)}</div><div class="muted">${WEATHER_KINDS[p.kind].name}<br>${String(p.windDir).padStart(3, '0')}°/${p.windKt}kt · ${p.tempF}°F</div></div>`).join('');
-      // update 13: prep checklist (what the forecast and the calendar say to get ready for)
+      WX.ensureForecast(S);
+      const wxTier = weatherStationTier(S);
+      const tierSpec = wxTier ? U33.wxTiers[wxTier] : null;
+      let fcHtml = '';
+      if (wxTier === 0) {
+        fcHtml = `<h3>Forecast locked</h3><div class="fc-lock"><div class="t1">📡 Build a Weather Station & Radar (Lv3)</div><div class="t2" style="margin:4px 0 8px">Only current weather is visible right now. Build a Weather Station to unlock forecasts and advance storm, ice & fog warnings (Tier 1: Today & Tomorrow · Tier 2: 3 days · Tier 3: 7 days).</div><button class="btn blue small" data-prep="build" data-ptool="weatherstation">Build Weather Station</button></div>`;
+      } else {
+        const maxDays = tierSpec.days;   // 2, 3, or 7 (never > 7)
+        const future = W.periods.slice(1, 1 + tierSpec.periods);
+        const byDay = [];
+        const seen = new Map();
+        const todayStr = WX.localDate(S, W.periods[0].start);
+        for (const p of future) {
+          const dk = WX.localDate(S, p.start);
+          if (!seen.has(dk)) {
+            if (byDay.length >= maxDays) break;
+            const lbl = dk === todayStr ? 'Today' : (byDay.length === 1 && seen.has(todayStr)) || (!seen.has(todayStr) && byDay.length === 0) ? 'Tomorrow' : WX.localDow(S, p.start) + ' ' + dk.slice(5);
+            const row = { dk, lbl, slots: [] };
+            seen.set(dk, row);
+            byDay.push(row);
+          }
+          seen.get(dk).slots.push(p);
+        }
+        const rowsHtml = byDay.map(d => `<div class="fc-day-row"><div class="fc-day-lbl">${esc(d.lbl)}</div><div class="fc-day-slots">${d.slots.slice(0, 4).map(p => `<div class="fc-slot"><span>${WEATHER_KINDS[p.kind].icon}</span><span>${WX.localTimeStr(S, p.start).replace(':00 ', '')}</span><span class="muted">${p.tempF}°</span></div>`).join('')}</div></div>`).join('');
+        const title = wxTier === 1 ? 'Today & Tomorrow forecast (Tier 1 Mast)' : wxTier === 2 ? '3-day forecast (Tier 2 Radar Dome)' : '7-day forecast (Tier 3 Doppler Radar)';
+        fcHtml = `<h3>${title}</h3><div class="fc-days">${rowsHtml}</div>`;
+      }
+      // update 13 + 33: prep checklist (gated by Weather Station tier)
       const nudges = prepNudges(S), sp = seasonProgress(S);
-      const prepHtml = `<h3>Get ready</h3>` + (nudges.length ? nudges.map(n => `<div class="prep ${n.ok ? 'ok' : 'todo'}"><div class="pi">${n.ok ? '✅' : n.icon}</div><div class="grow">${esc(n.text)}</div>${n.ok || !n.tab ? '' : `<button class="btn small" data-prep="${n.tab}" data-ptool="${n.tool || ''}">${{ build: 'Build', vehicles: 'Vehicles', crew: 'Crew' }[n.tab]}</button>`}</div>`).join('')
-        : `<p class="muted">Nothing to prepare for in the next 12 hours. ${SEASONS[WX.seasonIndex(S)]} has about ${Math.max(1, Math.round(sp.daysLeft))} ${Math.max(1, Math.round(sp.daysLeft)) === 1 ? 'day' : 'days'} left.</p>`)
-        + (DEV ? `<div class="chipsrow" style="margin-top:6px">${['Winter', 'Spring', 'Summer', 'Fall'].map((n, i) => `<button class="btn small ${WX.seasonIndex(S) === i ? 'on' : ''}" data-season="${i}">Jump to ${n}</button>`).join('')}<button class="btn small" data-season="3" data-frac="0.7">Late fall</button></div>` : '');
-      const kinds = ['clear', 'cloudy', 'windy', 'fog', 'lowcloud', 'rain', 'storm', 'snow'];
+      const prepHtml = wxTier === 0 ? '' : (`<h3>Get ready</h3>` + (nudges.length ? nudges.map(n => `<div class="prep ${n.ok ? 'ok' : 'todo'}"><div class="pi">${n.ok ? '✅' : n.icon}</div><div class="grow">${esc(n.text)}</div>${n.ok || !n.tab ? '' : `<button class="btn small" data-prep="${n.tab}" data-ptool="${n.tool || ''}">${{ build: 'Build', vehicles: 'Vehicles', crew: 'Crew' }[n.tab]}</button>`}</div>`).join('')
+        : `<p class="muted">Nothing to prepare for in your ${tierSpec.days}-day forecast. ${SEASONS[WX.seasonIndex(S)]} has about ${Math.max(1, Math.round(sp.daysLeft))} ${Math.max(1, Math.round(sp.daysLeft)) === 1 ? 'day' : 'days'} left.</p>`)
+        + (DEV ? `<div class="chipsrow" style="margin-top:6px">${['Winter', 'Spring', 'Summer', 'Fall'].map((n, i) => `<button class="btn small ${WX.seasonIndex(S) === i ? 'on' : ''}" data-season="${i}">Jump to ${n}</button>`).join('')}<button class="btn small" data-season="3" data-frac="0.7">Late fall</button></div>` : ''));
+      const kinds = ['clear', 'cloudy', 'windy', 'fog', 'lowcloud', 'rain', 'storm', 'tstorm', 'snow', 'heavysnow', 'icestorm'];
       const test = S.testMode ? `<h3>Test mode controls</h3><div class="chipsrow">${kinds.map(k => `<button class="btn small ${w.kind === k ? 'on' : ''}" data-wx="${k}">${WEATHER_KINDS[k].icon} ${WEATHER_KINDS[k].name}</button>`).join('')}</div>
         <div class="chipsrow" style="margin-top:8px">${[1, 10, 60, 360].map(s => `<button class="btn small ${(S.speed || 1) === s ? 'on' : ''}" data-sp="${s}">Time ×${s}</button>`).join('')}<button class="btn small" data-skip="1">+1 h</button><button class="btn small" data-skip="6">+6 h</button></div>` : '';
       this.openSheet(this.head(`${WEATHER_KINDS[w.kind].icon} ${WEATHER_KINDS[w.kind].name}`) + `
@@ -963,7 +1065,7 @@ export class UI {
         ${S.weather.snowCover > 0.05 ? `<div class="kv"><span>Snow cover</span><span>${Math.round(S.weather.snowCover * 100)}%</span></div>` : ''}
         ${prepHtml}
         <h3>Runways for arrivals</h3>${status || '<p class="muted">No runway yet.</p>'}
-        <h3>12-hour forecast</h3><div class="fc">${fc}</div>${test}
+        ${fcHtml}${test}
         <p class="muted">Low clouds: a runway end with PAPI + approach lights (Lv3) stays open. Fog: only an ILS (Lv8) can land planes. Storm cells cause ground stops. Strong wind favors the runway most into the wind. Snow needs plowing.</p>`, render);
       const sh = $('sheet');
       sh.querySelectorAll('[data-prep]').forEach(b => b.onclick = () => { this._buildHint = b.dataset.ptool || null; this.closeSheet && this.closeSheet(); this.openBuild(b.dataset.prep); });

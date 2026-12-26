@@ -9,6 +9,7 @@ import { defaultAv, cleanAv } from './avatar.js';
 import { upgrade29 } from './u29.js';   // update 29
 import { upgrade30 } from './u30.js';   // update 30
 import { upgrade31 } from './u31.js';   // update 31
+import { upgrade33 } from './u33.js';   // update 33
 
 export const PLAYER_LOOKS = {
   A: { look: 'ops', color: '#3D8CD9' },
@@ -228,7 +229,8 @@ export function upgradeSave(S) {
   upgrade28(S);
   upgrade29(S);   // update 29: de-icing visits and taxiway sweeps (fills in S.u29; a plane saved mid de-icing goes back to its taxiway)
   upgrade30(S);   // update 30: dismissed coach hints (S.u30.hide)
-  upgrade31(S);   // update 31: game clock anchor (10-minute days), level-up bonus (+ retroactive), build goals
+  upgrade31(S);   // update 31: game clock anchor, level-up bonus, build goals
+  upgrade33(S);   // update 33: remove hotel + refund, repair landside roads, init u33
 }
 // update 25: new fields for the Flight School, Diner, Maintenance Hangar (+ Mechanic), Fuel Farm and FBO. Safe to run on every load:
 // it only fills in what is missing, so an update 24 save loads exactly as it was.
@@ -250,13 +252,11 @@ export function upgrade25(S) {
 // missing, so an update 25 save loads exactly as it was.
 export function upgrade26(S) {
   const land = S.stats && Number.isFinite(S.stats.landings) ? S.stats.landings : 0;
-  if (!S.u26 || typeof S.u26 !== 'object') S.u26 = { v: 1, saved: 0, frost: 0, cancels: 0, cancelSaves: 0, day: { land, late: 0, cargo: 0 }, hotelNext: null, hotelLast: null };
+  if (!S.u26 || typeof S.u26 !== 'object') S.u26 = { v: 1, saved: 0, frost: 0, cancels: 0, cancelSaves: 0, day: { land, late: 0, cargo: 0 } };
   const u = S.u26;
   for (const k of ['saved', 'frost', 'cancels', 'cancelSaves']) if (!Number.isFinite(u[k])) u[k] = 0;
   if (!u.day || typeof u.day !== 'object') u.day = { land, late: 0, cargo: 0 };
   for (const k of ['land', 'late', 'cargo']) if (!Number.isFinite(u.day[k])) u.day[k] = k === 'land' ? land : 0;
-  if (u.hotelNext !== null && !Number.isFinite(u.hotelNext)) u.hotelNext = null;
-  if (u.hotelLast === undefined) u.hotelLast = null;
   if (!S.spawn || typeof S.spawn !== 'object') S.spawn = { ga: 8, airline: {} };
   if (!Number.isFinite(S.spawn.cargo)) S.spawn.cargo = 60;
   if (S.stats) for (const k of ['cargo', 'renters']) if (!Number.isFinite(S.stats[k])) S.stats[k] = 0;
@@ -276,7 +276,7 @@ export function upgrade27(S) {
 // update 28: GA ramp taxilanes are derived from the blocks, so a v26/v27 save rebuilds its pavement once; GA planes already parked on a
 // ramp spot are squared up on their new tie-down. Crew workers (v.crew) start back at their posts. Fills in only what is missing,
 // so buildings, money, levels, vehicles and hired crew all load exactly as they were.
-export { upgrade29, upgrade30, upgrade31 };
+export { upgrade29, upgrade30, upgrade31, upgrade33 };
 export function upgrade28(S) {
   for (const v of S.vehicles || []) if (v.crew && (typeof v.crew !== 'object' || !v.crew.st)) delete v.crew;
   if (S.u28 && S.u28.v >= 1) return;

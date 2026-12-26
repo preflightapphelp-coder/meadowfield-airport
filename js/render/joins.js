@@ -67,22 +67,23 @@ export function driveway(o, cell) {
   const legs = [], fil = [];
   const inner = F.term ? F.lane + F.laneW / 2 : F.stop;   // where the driveway meets the front (outer edge of the drop-off lane)
   if (v >= F.stop - 0.5) {
-    // the road square is out in front: (jog across) then straight in, T-ing into the curb
-    const hf = Math.max(0, F.half - 3.5 - (F.fil || 0));
+    // update 33: go straight in anywhere along the wide terminal curb without unnecessary lateral jogs
+    const hf = Math.max(0, F.half - 3.5);
     const xk = Math.max(-hf, Math.min(hf, u));
     if (Math.abs(u - xk) > 0.05) legs.push({ a: W(u, v), b: W(xk, v), du: Math.sign(xk - u), dv: 0 });
-    if (v - F.stop > 0.05) legs.push({ a: W(xk, v), b: W(xk, F.stop), du: 0, dv: -1, last: true });
+    const targetV = F.term ? F.lane : F.stop;
+    if (v - targetV > 0.05) legs.push({ a: W(xk, v), b: W(xk, targetV), du: 0, dv: -1, last: true });
     if (F.fil > 0 && v > inner + 0.5) for (const s of [-1, 1]) {
-      if (Math.abs(xk + s * 3.5) + F.fil > F.half + 0.01) continue;
+      if (Math.abs(xk + s * 3.5) + F.fil > F.half + 0.5) continue;
       fil.push({ O: W(xk + s * 3.5, inner), a: D(s, 0), b: D(0, 1), r: Math.min(F.fil, v - inner) });
     }
     return { legs, fil, F, stopV: inner, ok: true };
   }
-  // the road square is beside the building: run out to the front line, then along it to the end of the curb / lane
-  if (Math.abs(u) <= F.half) return { legs: [], fil: [], F, ok: false };   // an old road that already sits on the front
+  // road square beside the building: run out cleanly to the drop-off lane line, then straight into it
+  if (Math.abs(u) <= F.half) return { legs: [], fil: [], F, ok: false };
   const vs = F.term ? F.lane : F.stop + 3.5, s = Math.sign(u);
   if (Math.abs(v - vs) > 0.05) legs.push({ a: W(u, v), b: W(u, vs), du: 0, dv: Math.sign(vs - v) });
-  legs.push({ a: W(u, vs), b: W(s * (F.half - (F.term ? 1 : 3.5)), vs), du: -s, dv: 0, last: true, side: true });
+  legs.push({ a: W(u, vs), b: W(s * (F.half - (F.term ? 0.5 : 3.5)), vs), du: -s, dv: 0, last: true, side: true });
   return { legs, fil, F, ok: true };
 }
 // draw a driveway: kerb under asphalt, rounded joints, inside fillets at jogs, fillets into the curb, centreline that stops short

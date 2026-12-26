@@ -18,7 +18,7 @@ export const PAL = {
 };
 
 // ---------------------------------------------------------------- buildings
-export function buildingMesh(kind, worn = false) {
+export function buildingMesh(kind, worn = false, tier = 1) {
   const m = new MB();
   const B = BUILD[kind];
   if (worn && kind === 'shack') { shackWorn(m); return m; }
@@ -39,9 +39,20 @@ export function buildingMesh(kind, worn = false) {
     case 'rental': rental(m); break;
     case 'cargo': cargoHangar(m); break;
     case 'garage': garage(m); break;
-    case 'hotel': hotel(m); break;
     case 'subway': subway(m); break;
-    default: terminal(m, kind, B); break;
+    case 'weatherstation': weatherstation(m, tier); break;
+    case 'obsdeck': obsdeck(m); break;
+    case 'skydive': skydive(m); break;
+    case 'helipad': helipad(m); break;
+    case 'celllot': celllot(m); break;
+    case 'security': security(m); break;
+    case 'museum': museum(m); break;
+    case 'catering': catering(m); break;
+    case 'longpark': longpark(m); break;
+    case 'solarfarm': solarfarm(m); break;
+    case 'mover': mover(m); break;
+    case 'crewbase': crewbase(m); break;
+    default: if (B) terminal(m, kind, B); break;
   }
   return m;
 }
@@ -518,46 +529,258 @@ function garage(m) {
   m.box(2.8, 0.3, -D / 2 + 0.6, 0.6, 1.4, 0.5, '#3A3D42'); m.box(2.8, 1.25, -D / 2 + 0.36, 0.4, 0.3, 0.04, '#9CC8E8', { emi: 0.6 });
 }
 
-// Airport Hotel. A glassy lobby podium with a rooftop terrace pool facing the field, a six-floor tower of rooms whose windows
-// glow at dusk and through the night (a few left dark), red HOTEL letters on the roof both ways, and a covered entrance
-// (porte-cochère) out over the driveway on the landside.
-function hotel(m) {
-  m.box(0, 0, 0, 22, 0.3, 16, '#CFC6B8');
-  m.box(0, 0.3, 0, 20, 4.0, 14, '#E8E1D4');                                     // podium
-  m.box(0, 0.6, -7.02, 16, 3.2, 0.1, PAL.glass, { emi: 0.5 });                  // lobby glass (landside)
-  for (let x = -7.5; x <= 7.6; x += 2.5) m.box(x, 0.5, -7.08, 0.14, 3.5, 0.14, '#2B2F36');
-  m.box(0, 4.3, 0, 20.4, 0.35, 14.4, '#C9C1B5');
-  m.box(5.0, 4.65, 5.4, 6.0, 0.1, 2.6, '#4FB3E0', { emi: 0.25 });                // terrace pool
-  for (const x of [1.4, 8.6]) m.box(x, 4.65, 3.6, 1.4, 0.5, 0.6, PAL.white);
-  // the tower: six floors of rooms
-  const fl = 2.6, y0 = 4.65, n = 6, tw = 18, td = 9.6, tz = -0.6;
-  m.box(0, y0, tz, tw, fl * n, td, '#F1ECE2');
-  for (let f = 0; f < n; f++) {
-    const y = y0 + f * fl;
-    m.box(0, y + fl - 0.2, tz, tw + 0.2, 0.2, td + 0.2, '#D9CFBF');            // floor band
-    for (let i = 0; i < 7; i++) {
-      const x = -7.7 + i * 2.57;
-      for (const side of [1, -1]) {
-        const lit = ((f * 7 + i * 3 + (side > 0 ? 1 : 4)) % 5) !== 0;
-        m.box(x, y + 0.7, tz + side * (td / 2 + 0.02), 1.6, 1.4, 0.08, lit ? '#F7E2A6' : '#3E5572', { emi: lit ? 0.7 : 0.15 });
-      }
-    }
-    for (const side of [1, -1]) m.box(side * (tw / 2 + 0.02), y + 0.7, tz, 0.08, 1.4, 1.6, ((f + side) % 3) ? '#F7E2A6' : '#3E5572', { emi: ((f + side) % 3) ? 0.7 : 0.15 });
+// ---------------------------------------------------------------- update 33: 12 new buildings
+// 1. Weather Station & Radar (3 distinct tiers: 1=Instrument Mast, 2=Radar Dome, 3=Doppler Radar Tower)
+function weatherstation(m, tier = 1) {
+  m.box(0, 0, 0, 10, 0.25, 10, '#CFC6B8');
+  m.box(0, 0.25, 0, 9.2, 0.08, 9.2, '#A7B1B8');
+  // corner fence posts
+  for (const sx of [-4.4, 4.4]) for (const sz of [-4.4, 4.4]) m.cyl(sx, 0.25, sz, 0.12, 1.3, '#88929A', { seg: 6 });
+  if (tier === 1) {
+    // Tier 1: small instrument mast + white Stevenson screen weather box
+    m.box(-2.2, 0.3, 1.2, 1.8, 1.4, 1.4, PAL.white);
+    m.box(-2.2, 1.7, 1.2, 2.0, 0.18, 1.6, '#C8D0D8');
+    for (const dx of [-0.7, 0.7]) m.box(-2.2 + dx, 0.3, 1.2, 0.15, 0.9, 0.15, '#7A828A');
+    // slender meteorological mast
+    m.cyl(1.4, 0.3, -0.8, 0.22, 8.8, '#D4DCE2', { seg: 8 });
+    m.box(1.4, 6.8, -0.8, 2.8, 0.14, 0.14, '#7E8A96');
+    m.box(1.4, 8.2, -0.8, 0.14, 0.14, 2.2, '#7E8A96');
+    // anemometer cups & orange beacon tip
+    for (const dx of [-1.3, 1.3]) m.sph(1.4 + dx, 7.0, -0.8, 0.35, 0.35, 0.35, PAL.orange);
+    m.sph(1.4, 9.25, -0.8, 0.32, 0.32, 0.32, '#FF5A4A', { emi: 1.1 });
+    // solar sensor panel
+    m.box(1.4, 3.4, -1.5, 1.2, 0.8, 0.12, '#2B5B9E');
+  } else if (tier === 2) {
+    // Tier 2: operations shed + elevated pedestal + white spherical Radar Dome
+    m.box(0, 0.3, 0, 6.2, 3.4, 6.2, '#E8E3D8');
+    m.box(0, 3.7, 0, 6.6, 0.3, 6.6, '#B8C0C8');
+    m.box(0, 1.6, -3.12, 2.8, 1.2, 0.1, PAL.glass, { emi: 0.65 });
+    m.box(0, 2.9, -3.15, 4.4, 0.35, 0.08, PAL.blue);
+    // circular concrete pedestal + gleaming white radar dome (radome)
+    m.cyl(0, 4.0, 0, 2.5, 2.4, '#C5CCD2', { seg: 14 });
+    m.sph(0, 8.2, 0, 3.2, 3.2, 3.2, '#F5F7FA');
+    m.sph(0, 11.4, 0, 0.35, 0.35, 0.35, '#FF5A4A', { emi: 1.2 });
+    // auxiliary wind mast on the corner
+    m.cyl(-3.4, 0.3, 3.0, 0.16, 6.5, '#C8D0D8', { seg: 6 });
+    m.box(-3.4, 6.2, 3.0, 1.8, 0.12, 0.12, '#7E8A96');
+  } else {
+    // Tier 3: full Doppler Radar Tower (2-story ops base, tall tower, catwalk, giant Doppler radome)
+    m.box(0, 0.3, 0, 8.2, 4.8, 7.6, '#E4E8EC');
+    m.box(0, 5.1, 0, 8.6, 0.35, 8.0, '#A5B0BA');
+    windowsRow(m, -3.5, 3.5, 1.5, 1.3, -3.82, PAL.glass, 2.2, 1.4);
+    windowsRow(m, -3.5, 3.5, 3.2, 1.2, -3.82, '#9CC8E8', 2.2, 1.4);
+    m.box(0, 4.6, -3.85, 6.8, 0.4, 0.08, PAL.navy);
+    // tall tapered radar tower shaft + service catwalk
+    m.cyl(0, 5.4, 0, 2.2, 7.8, '#D2D8DE', { seg: 12 });
+    m.cyl(0, 13.0, 0, 3.6, 0.5, '#9BA5B0', { seg: 14 });   // catwalk deck
+    // giant white Doppler radome + red obstruction beacon + lightning rod
+    m.sph(0, 16.8, 0, 4.2, 4.2, 4.2, '#FFFFFF');
+    m.cyl(0, 20.8, 0, 0.12, 1.8, '#C8D0D8', { seg: 6 });
+    m.sph(0, 22.6, 0, 0.45, 0.45, 0.45, '#FF443A', { emi: 1.4 });
+    // side dish antenna on ops roof
+    m.cyl(3.2, 5.4, 2.4, 0.18, 1.6, '#8A949E', { seg: 6 });
+    m.sph(3.2, 7.2, 2.4, 1.1, 0.7, 1.1, '#ECEFF2');
   }
-  const top = y0 + fl * n;
-  m.box(0, top, tz, tw + 0.6, 0.5, td + 0.6, '#C9C1B5');
-  m.box(-4, top + 0.5, tz - 1, 3.0, 1.4, 2.4, PAL.roofGray);                     // rooftop plant
-  for (const side of [1, -1]) {   // HOTEL letters on a dark rail, both faces
-    m.box(3.5, top + 0.5, tz + side * (td / 2 - 0.4), 9.0, 1.8, 0.3, '#2B2F36');
-    for (let k = 0; k < 5; k++) m.box(0.3 + k * 1.6, top + 0.8, tz + side * (td / 2 - 0.2), 1.1, 1.2, 0.08, '#FF5A4A', { emi: 1.1 });
-  }
-  // covered entrance over the driveway (landside), warm downlights, planters
-  m.box(0, 3.6, -9.0, 10, 0.45, 5.0, PAL.white);
-  m.box(0, 3.6, -11.48, 10, 0.45, 0.06, '#C9A54A', { emi: 0.2 });
-  for (const x of [-4.4, 4.4]) m.cyl(x, 0.3, -11.0, 0.35, 3.3, '#C9A54A', { seg: 8 });
-  for (const x of [-3, 0, 3]) m.box(x, 3.55, -9.0, 0.8, 0.06, 0.8, '#FFF2C8', { emi: 1.3 });
-  for (const x of [-9, 9]) { m.box(x, 0.3, -7.6, 1.6, 0.7, 1.2, '#8A7F70'); m.sph(x, 1.4, -7.6, 1.6, 1.3, 1.2, '#4E8A34', { lo: true }); }
 }
+
+// 2. Helipad (lit H-pad, windsock, crew hut)
+function helipad(m) {
+  m.box(0, 0, 0, 14, 0.22, 14, '#A8B0B6');
+  m.cyl(0, 0.22, 0, 5.8, 0.08, '#4E5359', { seg: 20 });
+  m.cyl(0, 0.30, 0, 4.9, 0.04, '#E8C53A', { seg: 20 });
+  m.cyl(0, 0.31, 0, 4.4, 0.05, '#4E5359', { seg: 20 });
+  // bold white H
+  m.box(-1.5, 0.35, 0, 0.75, 0.06, 4.8, PAL.white);
+  m.box(1.5, 0.35, 0, 0.75, 0.06, 4.8, PAL.white);
+  m.box(0, 0.35, 0, 3.4, 0.06, 0.75, PAL.white);
+  // 4 green perimeter lights
+  for (const sx of [-6.0, 6.0]) for (const sz of [-6.0, 6.0]) {
+    m.cyl(sx, 0.22, sz, 0.25, 0.5, '#3A3D42', { seg: 6 });
+    m.sph(sx, 0.85, sz, 0.32, 0.32, 0.32, '#4AE87A', { emi: 1.3 });
+  }
+  // windsock mast + small flight hut
+  m.cyl(-5.8, 0.22, -5.2, 0.14, 4.5, '#C8D0D8', { seg: 6 });
+  m.box(-4.9, 4.4, -5.2, 1.8, 0.45, 0.45, PAL.orange);
+}
+
+// 3. Observation Deck / Plane-Spotting Park
+function obsdeck(m) {
+  m.box(0, 0, 0, 14, 0.22, 12, '#6BA84F');   // park lawn base
+  m.box(0, 0.22, -1.0, 12, 0.18, 8.5, '#D8CFC2');   // stone plaza
+  // elevated wooden viewing deck on columns
+  for (const sx of [-4.8, 0, 4.8]) for (const sz of [-1.2, 2.8]) m.cyl(sx, 0.3, sz, 0.28, 3.4, '#8A929A', { seg: 8 });
+  m.box(0, 3.7, 0.8, 11.2, 0.35, 5.2, '#C89B6B');
+  // glass railing facing the airfield (+z)
+  m.box(0, 4.05, 3.3, 11.0, 1.0, 0.14, PAL.glass, { emi: 0.35 });
+  m.box(0, 5.05, 3.3, 11.2, 0.12, 0.22, '#6E7882');
+  // shade canopy over half the deck
+  m.box(-2.5, 6.4, 0.4, 5.8, 0.22, 3.8, PAL.blue);
+  for (const sx of [-5.0, 0]) m.cyl(sx, 4.0, -1.0, 0.18, 2.4, '#D8DEE4', { seg: 6 });
+  // binoculars + picnic benches
+  for (const bx of [-3.2, 1.8, 4.0]) { m.cyl(bx, 4.05, 2.7, 0.12, 1.2, '#4A5058', { seg: 6 }); m.box(bx, 5.25, 2.8, 0.55, 0.28, 0.45, '#2E4F86'); }
+  m.box(3.5, 0.4, -3.5, 2.6, 0.6, 1.2, PAL.wood);
+  m.box(-3.8, 0.4, -3.5, 2.6, 0.6, 1.2, PAL.wood);
+}
+
+// 4. Aviation Museum (heritage hangar + vintage display aircraft)
+function museum(m) {
+  m.box(0, 0, 0, 24, 0.3, 18, '#CFC6B8');
+  m.box(0, 0.3, -1.5, 21, 5.6, 11.5, '#E9E2D4');
+  m.arch(0, 5.9, -1.5, 21, 3.4, 11.5, '#9A5442', {});   // warm heritage barrel roof
+  // glass entrance atrium (landside -z)
+  m.box(0, 0.3, -7.8, 10, 4.2, 2.4, PAL.glass, { emi: 0.55 });
+  m.box(0, 4.5, -7.8, 10.6, 0.6, 2.8, PAL.navy);
+  m.box(0, 4.7, -9.22, 7.2, 0.45, 0.08, PAL.gold, { emi: 0.6 });
+  // vintage red-and-cream display plane on pedestal out front (+z)
+  m.cyl(0, 0.3, 6.2, 1.2, 1.2, '#8F969E', { seg: 10 });
+  m.box(0, 1.6, 6.2, 1.2, 0.9, 6.2, '#C83B32');       // fuselage
+  m.box(0, 1.9, 5.6, 9.2, 0.18, 1.6, '#F4EAD6');      // lower wing
+  m.box(0, 3.0, 5.6, 9.2, 0.18, 1.5, '#C83B32');      // upper biplane wing
+  m.box(0, 2.3, 8.8, 2.8, 0.14, 0.9, '#F4EAD6');      // tailplane
+  m.box(0, 2.6, 8.9, 0.16, 1.4, 1.1, '#C83B32');      // fin
+}
+
+// 5. Airline Catering Kitchen
+function catering(m) {
+  m.box(0, 0, 0, 20, 0.3, 14, '#CFC6B8');
+  m.box(0, 0.3, -0.8, 18, 5.2, 10.5, '#F2F4F6');
+  m.box(0, 5.5, -0.8, 18.4, 0.35, 10.9, '#C4CCD4');
+  // bright orange catering stripe
+  m.box(0, 4.3, -6.08, 18.1, 0.75, 0.08, PAL.orange);
+  m.box(0, 4.3, 4.48, 18.1, 0.75, 0.08, PAL.orange);
+  // 3 elevated loading bays facing airside (+z)
+  for (const bx of [-5.2, 0, 5.2]) {
+    m.box(bx, 0.3, 4.8, 3.2, 1.1, 1.4, '#9BA2AA');
+    m.box(bx, 1.4, 4.48, 2.8, 2.8, 0.12, '#6E7884');
+  }
+  // rooftop chiller units
+  for (const rx of [-5, 0, 5]) m.box(rx, 5.85, -1, 2.8, 1.2, 2.4, '#D0D6DC');
+}
+
+// 6. Airport Police & Security HQ
+function security(m) {
+  m.box(0, 0, 0, 18, 0.3, 14, '#CFC6B8');
+  m.box(0, 0.3, 0, 15.5, 5.4, 10.5, '#EEF2F6');
+  m.box(0, 5.7, 0, 16.0, 0.35, 11.0, '#2B3E5E');
+  // bold navy & gold stripe + glowing red/blue emergency light bar
+  m.box(0, 3.8, -5.28, 15.6, 0.85, 0.08, PAL.navy);
+  m.box(0, 3.8, 5.28, 15.6, 0.85, 0.08, PAL.navy);
+  windowsRow(m, -6.5, 6.5, 1.4, 1.6, -5.28, PAL.glass, 2.6, 1.7);
+  windowsRow(m, -6.5, 6.5, 1.4, 1.6, 5.28, PAL.glass, 2.6, 1.7);
+  // red/blue police light bar over entrance
+  m.box(-1.1, 5.9, -5.2, 1.8, 0.45, 0.5, '#2E7BFF', { emi: 1.4 });
+  m.box(1.1, 5.9, -5.2, 1.8, 0.45, 0.5, '#FF3B30', { emi: 1.4 });
+  // comms mast on roof
+  m.cyl(5.2, 6.0, 2.0, 0.16, 4.8, '#B8C2CC', { seg: 6 });
+}
+
+// 7. Inter-Terminal People Mover Station
+function mover(m) {
+  m.box(0, 0, 0, 22, 0.3, 12, '#CFC6B8');
+  // elevated concrete guideway beam on piers
+  for (const px of [-8.5, 0, 8.5]) m.cyl(px, 0.3, 0, 0.65, 3.6, '#B8C0C8', { seg: 8 });
+  m.box(0, 3.9, 0, 22, 0.7, 3.8, '#9DA6B0');
+  // side platforms + sleek curved teal glass canopy
+  for (const sz of [-3.6, 3.6]) m.box(0, 3.6, sz, 18, 0.45, 3.2, '#E2DCD0');
+  m.arch(0, 4.2, 0, 18.5, 3.8, 10.6, '#88C8E8', {});
+  m.box(0, 7.6, -5.3, 18.5, 0.4, 0.25, '#1F9C9C');
+  // automated shuttle train car on the guideway
+  m.box(0, 4.65, 0, 10.5, 2.3, 2.6, PAL.white);
+  m.box(0, 5.4, 0, 9.6, 0.9, 2.66, '#2D5A88', { emi: 0.5 });
+  m.box(0, 4.9, 0, 10.6, 0.35, 2.64, '#1F9C9C');
+}
+
+// 8. Cell Phone Waiting Lot & Rideshare Pickup Zone
+function celllot(m) {
+  m.box(0, 0, 0, 20, 0.2, 16, '#CFC6B8');
+  m.box(0, 0.2, 0, 18.6, 0.08, 14.6, '#5E6369');
+  // crisp white stall stripes
+  for (let x = -7.5; x <= 7.6; x += 3.0) {
+    m.box(x, 0.29, 4.4, 0.2, 0.03, 4.5, '#F2F2F2');
+    m.box(x, 0.29, -4.4, 0.2, 0.03, 4.5, '#F2F2F2');
+  }
+  // bright teal rideshare pickup canopy in the center island
+  for (const sx of [-4.2, 4.2]) m.cyl(sx, 0.28, 0, 0.25, 3.2, '#D8DEE4', { seg: 8 });
+  m.box(0, 3.45, 0, 11.0, 0.35, 3.6, '#1F9C9C');
+  m.box(0, 3.65, -1.85, 6.8, 0.45, 0.12, '#FFF2A6', { emi: 1.0 });
+  // digital flight board
+  m.box(-7.5, 0.28, 0, 0.35, 3.2, 2.6, '#282E36');
+  m.box(-7.3, 1.8, 0, 0.08, 1.6, 2.1, '#58C4FF', { emi: 0.9 });
+}
+
+// 9. Solar Farm
+function solarfarm(m) {
+  m.box(0, 0, 0, 28, 0.2, 22, '#9AA87C');
+  // 4 tidy rows of tilted deep-blue solar panel arrays
+  for (let r = 0; r < 4; r++) {
+    const z = -7.5 + r * 5.0;
+    for (let c = 0; c < 4; c++) {
+      const x = -9.5 + c * 6.3;
+      m.cyl(x, 0.2, z, 0.18, 1.3, '#8E969E', { seg: 6 });
+      m.box(x, 1.5, z, 5.4, 0.16, 2.6, '#1F4B8E', { emi: 0.12 });
+      m.box(x, 1.6, z, 5.5, 0.06, 0.1, '#C8D4E0');
+    }
+  }
+  // white inverter substation shed at corner
+  m.box(10.8, 0.2, -8.2, 4.2, 2.6, 3.4, '#ECEEF0');
+  m.box(10.8, 2.8, -8.2, 4.5, 0.25, 3.7, '#3DB36B');
+}
+
+// 10. Skydiving Center
+function skydive(m) {
+  m.box(0, 0, 0, 14, 0.24, 12, '#7BB356');
+  m.box(-1.8, 0.24, -1.0, 9.2, 4.0, 7.6, '#F4EFE4');
+  m.box(-1.8, 4.24, -1.0, 9.8, 0.4, 8.2, PAL.orange);
+  // open packing-bay door + colorful parachute stripe
+  m.box(-1.8, 0.24, 2.82, 5.4, 2.9, 0.12, '#3C434D');
+  m.box(-4.2, 3.5, 2.86, 2.2, 0.5, 0.08, PAL.blue);
+  m.box(-1.8, 3.5, 2.86, 2.2, 0.5, 0.08, PAL.gold);
+  m.box(0.6, 3.5, 2.86, 2.2, 0.5, 0.08, PAL.red);
+  // drop-zone target circle out to the side
+  m.cyl(4.6, 0.25, 1.8, 2.2, 0.06, '#E8C53A', { seg: 16 });
+  m.cyl(4.6, 0.31, 1.8, 1.1, 0.04, PAL.white, { seg: 16 });
+  m.cyl(5.4, 0.24, -4.2, 0.14, 4.2, '#C8D0D8', { seg: 6 });
+  m.box(6.2, 4.1, -4.2, 1.6, 0.4, 0.4, PAL.orange);
+}
+
+// 11. Crew Base & Simulator Center
+function crewbase(m) {
+  m.box(0, 0, 0, 24, 0.3, 18, '#CFC6B8');
+  // main modern briefing & crew operations wing
+  m.box(-4.5, 0.3, 0, 13.0, 6.8, 14.0, '#E9EEF3');
+  m.box(-4.5, 7.1, 0, 13.6, 0.4, 14.6, PAL.navy);
+  windowsRow(m, -10.2, 1.2, 1.4, 1.8, -7.02, PAL.glass, 2.4, 1.6);
+  windowsRow(m, -10.2, 1.2, 4.0, 1.8, -7.02, '#9CC8E8', 2.4, 1.6);
+  windowsRow(m, -10.2, 1.2, 1.4, 1.8, 7.02, PAL.glass, 2.4, 1.6);
+  // two full-motion flight simulator bays on the east side
+  for (const sz of [-3.4, 3.4]) {
+    m.box(6.4, 0.3, sz, 8.2, 5.8, 5.6, '#D5DDE6');
+    m.sph(6.4, 6.2, sz, 3.2, 2.2, 2.4, '#F5F7FA');
+    m.box(10.52, 4.8, sz, 0.08, 0.55, 4.6, PAL.blue);
+  }
+}
+
+// 12. Long-Term Parking & Shuttle
+function longpark(m) {
+  m.box(0, 0, 0, 26, 0.22, 20, '#CFC6B8');
+  m.box(0, 0.22, 0, 24.6, 0.08, 18.6, '#5A5F66');
+  // parking stall lines in 2 double banks
+  for (let x = -10.5; x <= 10.6; x += 3.0) {
+    m.box(x, 0.31, 6.2, 0.2, 0.03, 4.6, '#F2F2F2');
+    m.box(x, 0.31, -6.2, 0.2, 0.03, 4.6, '#F2F2F2');
+  }
+  // covered blue SHUTTLE bus shelter at the front (-z)
+  m.box(0, 0.3, -1.0, 10.0, 0.22, 3.2, '#D8D2C6');
+  for (const sx of [-4.2, 4.2]) m.cyl(sx, 0.5, -1.0, 0.22, 3.0, '#D4DCE2', { seg: 6 });
+  m.box(0, 3.5, -1.0, 10.6, 0.38, 3.6, PAL.blue);
+  m.box(0, 3.6, -2.85, 6.8, 0.45, 0.1, PAL.white, { emi: 0.9 });
+  // light poles
+  for (const sx of [-9.5, 9.5]) {
+    m.cyl(sx, 0.3, 0, 0.18, 5.2, '#8A929A', { seg: 6 });
+    m.box(sx, 5.5, 0, 1.2, 0.2, 0.6, '#FFF2C8', { emi: 1.2 });
+  }
+}
+
 
 // Airport Subway Station. An elevated people-mover station: a platform deck on columns with two side platforms around the
 // guideway (the train runs along local x at deck height), a glass barrel-vault roof with white ribs, a glass concourse below,
@@ -631,9 +854,10 @@ function terminal(m, kind, B) {
   // update 11: landside drop-off lane with a kerb, so the curb reads as a place (people and cars are drawn live)
   // update 24: the lane is the same asphalt and height as player roads, so a driveway meets it flush
   m.box(0, 0, -d / 2 - 4.7, w + 6, 0.055, 9.3, '#D9D2C6');   // update 24: paved walk from the doors to the curb (no grass under the canopy)
-  m.box(0, 0, -d / 2 - 11.4, w + 6, 0.064, 3.4, '#5B6066');
+  m.box(0, 0, -d / 2 - 12.0, w + 6, 0.064, 4.6, '#5B6066');
   m.box(0, 0.064, -d / 2 - 9.5, w + 6, 0.16, 0.5, '#CFC6B8');
-  for (let x = -w / 2 + 3; x < w / 2 - 2; x += 6) m.box(x, 0.066, -d / 2 - 11.4, 2.6, 0.02, 0.25, '#F2E2A0');
+  for (const sx of [-1, 1]) m.cyl(sx * (w / 2 + 3), 0, -d / 2 - 12.0, 2.3, 0.064, '#5B6066', { seg: 10 });
+  for (let x = -w / 2 + 3; x < w / 2 - 2; x += 6) m.box(x, 0.066, -d / 2 - 12.0, 2.6, 0.02, 0.25, '#F2E2A0');
   // arched hall roof (concept-art signature)
   const aw = Math.min(w * 0.5, 30);
   m.arch(0, 0.8 + h, 0, aw, 3.2 + tier * 0.6, d * 0.92, PAL.steel, {});

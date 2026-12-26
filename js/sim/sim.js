@@ -1,9 +1,10 @@
 // Authoritative simulation. Pure JS, no DOM: this whole folder can run on a Node server later.
 import { REQ_WIDTH, vehicleCost, SECOND_AIRLINE_VISITS, skylineTier, INCOME_MULT, LEVEL_UP_BONUS, CLOCK_RATE, DAY_REAL_S, inc } from './data.js';
 import { buildGoalTick } from './u31.js';   // update 31: build / expansion goals
-import { MAP, AC, AIRLINES, GA_ORIGINS, LIVE, OFFLINE, XP, LEVEL_XP, MAX_LEVEL, CREWS, VEHICLES, WEATHER_KINDS, SEASONS, BUILD, RENT, PAVED_FEE_BONUS, ARC, BIZ, U25, acFor } from './data.js';
+import { MAP, AC, AIRLINES, GA_ORIGINS, LIVE, OFFLINE, XP, LEVEL_XP, MAX_LEVEL, CREWS, VEHICLES, WEATHER_KINDS, SEASONS, BUILD, RENT, PAVED_FEE_BONUS, ARC, BIZ, U25, U33, acFor } from './data.js';
 import { spawnU25, onParked, mxBlocks, mxPending, doMx, mxJobTick, mechTick, fuelSupplyTick, refillAll, refillSpot, truckCan, truckGal, useFuel, fuelCostOf, galNeed, fuelSources, offlineRates, has as hasB } from './u25.js';
-import { spawnU26, onParked26, onOutcome26, frostCheck, snowCancel, hotelTick, offlineCargoRate, offlineExtras } from './u26.js';   // update 26
+import { spawnU26, onParked26, onOutcome26, frostCheck, snowCancel, offlineCargoRate, offlineExtras } from './u26.js';   // update 26
+import { u33Tick, u33Nightly, isHolidayRush, lightningHold, hasB as hasB33 } from './u33.js';   // update 33
 import { U29, padMouth, padSpot, padBusy, sweepPick, sprayFor } from './u29.js';   // update 29
 import { rnd, rr, pick, clamp, yawOf, turnTo, angDiff, compassOf, rwyNum, distToSeg, projT, pushOut, toWorld, fmtMoney, fmtDur } from './util.js';
 import { buildGraph, dijkstra, chain, nearestNode, nodesToPts, onPavement, edgeBetween } from './graph.js';
@@ -141,7 +142,7 @@ import { interiorTick, shopSpend, offlineShopRate, buildingOf, roomBase, collide
 const LS_H = { earn: (...a) => earn(...a), feed: (...a) => feed(...a) };
 // update 25: helpers for sim/u25.js (no import cycle)
 const U_H = { earn: (...a) => earn(...a), spend: (...a) => spend(...a), feed: (...a) => feed(...a), addXP: (...a) => addXP(...a), emit: (...a) => emit(...a), onceEvery: (...a) => onceEvery(...a), spawnFlight: (...a) => spawnFlight(...a), freeGA: () => 0,
-  freeStands: () => 0, inbound: () => 0, rwyOk: () => false, airlineName: (k) => (AIRLINES[k] ? AIRLINES[k].name : 'The airline') };   // update 26: + stands / runway checks for freighters
+  freeStands: () => 0, inbound: () => 0, rwyOk: () => false, airlineName: (k) => (AIRLINES[k] ? AIRLINES[k].name : 'The airline'), rwyName: (r) => rwyName(r) };   // update 26: + stands / runway checks for freighters
 export function u25Helpers() { return U_H; }
 const IN_H = { earn: (...a) => earn(...a), feed: (...a) => feed(...a), addXP: (...a) => addXP(...a), emit: (...a) => emit(...a) };   // update 19
 const INTRO_H = { feed: (...a) => feed(...a), emit: (...a) => emit(...a), spend: (...a) => spend(...a), addXP: (...a) => addXP(...a), spawnFlight: (...a) => spawnFlight(...a), earn: (...a) => earn(...a), nid: (...a) => nid(...a), placeNear: (...a) => placeNear(...a) };
@@ -157,12 +158,15 @@ export function spawnFlight(S, cls, airline = null, special = undefined) {
   const ang = rnd(S) * Math.PI * 2;
   if (special === undefined) special = specialKind(S);
   if (special === 'vip' && !stands(S).some(s => s.size >= 3)) special = null;
+  const hol = isHolidayRush(S);
+  if (!special && hol && cls !== 'ga' && rnd(S) < U33.holiday.charterChance) special = 'charter';
+  if (!special && hol && stands(S).some(st => st.size >= 3) && rnd(S) < U33.holiday.vipChance * 0.35) special = 'vip';
   if (special === 'vip') { cls = 'jet'; airline = null; }
   const f = {
     id: nid(S, 'f'), cls, airline, call: callsign(S, airline),
     from: airline ? pick(S, AIRLINES[airline].dests) : pick(S, GA_ORIGINS),
     phase: 'inbound', x: fieldCentre(S).x + Math.cos(ang) * 340, y: 55, z: fieldCentre(S).z + Math.sin(ang) * 340, yaw: 0, pitch: 0, roll: 0, spd: AC[cls].app,
-    paxN: cls === 'ga' ? 0 : Math.round(rr(S, [0, 0, 16, 90, 220][AC[cls].size] * 0.8, [0, 0, 30, 140, 330][AC[cls].size])),
+    paxN: cls === 'ga' ? 0 : Math.round(rr(S, [0, 0, 16, 90, 220][AC[cls].size] * 0.8, [0, 0, 30, 140, 330][AC[cls].size]) * (hol ? U33.holiday.paxMult : 1)),
     t: 0, delay: 0, holdT: 0, wait: 0, needsFuel: cls === 'ga' ? rnd(S) < 0.8 : true, fueled: false, bags: cls === 'ga', msgs: {},
     plan: null, path: null, pi: 0, tryT: 0,
   };
@@ -714,6 +718,18 @@ function updateFlight(S, f, dt, g) {
             if (f.goArounds === 1 && onceEvery(S, 'ga', 30)) feed(S, 'hold', `${f.call} went around: ${st.open ? 'runway busy' : st.why}.`);
             return;
           }
+          // update 33: wind shear go-arounds during severe storms
+          const wk = WX.current(S)?.kind;
+          if (!f.shearChecked && (wk === 'tstorm' || wk === 'storm') && !f.first && !f.arcFirst) {
+            f.shearChecked = true;
+            const shChance = wk === 'tstorm' ? 0.22 : 0.08;
+            if (rnd(S) < shChance) {
+              if (S.standOcc[f.plan.stand] === f.id) delete S.standOcc[f.plan.stand];
+              f.plan = null; f.phase = 'inbound'; f.y = Math.max(f.y + 4, 24); f.goArounds = (f.goArounds || 0) + 1;
+              if (onceEvery(S, 'shear', 20)) feed(S, 'weather', `💨 Wind shear! ${f.call} is going around to try again.`, true, null, f.id);
+              return;
+            }
+          }
           S.rwyLock[rwy.id] = f.id; f.locked = true;
         }
         if (dd < 3 || ((f.x - td.x) * E.dx + (f.z - td.z) * E.dz) > 0) {
@@ -727,7 +743,8 @@ function updateFlight(S, f, dt, g) {
             S.stats.tng = (S.stats.tng || 0) + 1;
             return;
           }
-          const fee = Math.round(A.fees.landing * (rwy.gravel ? 1 : 1 + PAVED_FEE_BONUS));   // update 10: asphalt earns a little more
+          const cbMult = (f.airline && hasB33(S, 'crewbase')) ? (1 + U33.crewbase.payoutBonus) : 1;
+          const fee = Math.round(A.fees.landing * (rwy.gravel ? 1 : 1 + PAVED_FEE_BONUS) * cbMult);   // update 10 + 33
           earn(S, fee, 'landing');
           S.stats.landings++; S.stats.wx.landed++;
         }
@@ -1118,6 +1135,10 @@ function crewAI(S, v, dt, g) {
   }
   // pick a job
   const near = (f) => toWorld({ x: f.x, z: f.z, yaw: f.yaw }, AC[f.cls].rad * 0.75 + 2.5, -AC[f.cls].rad * 0.7);
+  if (lightningHold(S) && ['fuel', 'bag', 'tug'].includes(v.type)) {
+    if (onceEvery(S, 'lhold', 45)) feed(S, 'weather', '⚡ Lightning hold: ramp crews are taking cover until the storm cell passes.', true);
+    return;
+  }
   if (v.type === 'fuel' && S.crews.fuel > 0) {
     const f = S.flights.find(f => f.phase === 'parked' && f.needsFuel && !f.fueled && !f.fuelBy);
     if (f && !truckCan(S, v, f)) { const R = refillSpot(S, v); if (R) { v.task = { kind: 'refill', pts: route(S, g, v, R.p), i: 0 }; return; } }   // update 25: top up first
@@ -1177,7 +1198,7 @@ function finishTask(S, v, g) {
 export function doRefuel(S, f, by, v = null) {
   if (f.fueled) return false;
   f.fueled = true;
-  const sale = acFor(f).fuel, cost = fuelCostOf(S, f);   // update 10: avgas has a wholesale price; update 25: a Fuel Farm buys it 20% cheaper, bizjets take Jet-A
+  const sale = acFor(f).fuel, cost = Math.round(fuelCostOf(S, f) * (hasB33(S, 'solarfarm') ? (1 - U33.solarfarm.costCut) : 1));   // update 10: avgas has a wholesale price; update 25: a Fuel Farm buys it 20% cheaper, bizjets take Jet-A
   earn(S, sale, 'fuel'); spend(S, cost, 'fuel');
   useFuel(S, v, f);   // update 25: the truck's tank goes down
   if (!by && f.airline && S.crewArc && S.crewArc.step === 'watch') S.crewArc.seen = (S.crewArc.seen || 0) + 1;   // update 12: the hired fueler did one
@@ -1305,24 +1326,25 @@ function calendar(S, clockDt, live) {
   // update 31's 144x rate: a snow spell still closes an unplowed runway in ~80 s of play, day or night
   const hrs = (intro ? clockDt : clockDt * CLOCK_RATE) / 3600 * 0.25;
   // snow + rain
-  if (w.kind === 'snow') {
-    W.snowCover = Math.min(1, W.snowCover + hrs * 0.6);
-    for (const r of runways(S)) for (let i = 0; i < r.snow.length; i++) r.snow[i] = Math.min(1.5, r.snow[i] + hrs * (0.55 + 0.1 * Math.sin(i)));
+  if (w.kind === 'snow' || w.kind === 'heavysnow') {
+    const sm = w.kind === 'heavysnow' ? 2.2 : 1;
+    W.snowCover = Math.min(1, W.snowCover + hrs * 0.6 * sm);
+    for (const r of runways(S)) for (let i = 0; i < r.snow.length; i++) r.snow[i] = Math.min(1.5, r.snow[i] + hrs * (0.55 + 0.1 * Math.sin(i)) * sm);
   } else {
     const melt = w.tempF > 34 ? 0.6 : 0.12;
     W.snowCover = Math.max(0, W.snowCover - hrs * melt);
     for (const r of runways(S)) for (let i = 0; i < r.snow.length; i++) r.snow[i] = Math.max(0, r.snow[i] - hrs * melt * 1.3);
   }
-  W.wet = (w.kind === 'rain' || w.kind === 'storm') ? Math.min(1, W.wet + hrs * 4) : Math.max(0, W.wet - hrs * 1.5);
+  W.wet = (w.kind === 'rain' || w.kind === 'storm' || w.kind === 'tstorm' || w.kind === 'icestorm') ? Math.min(1, W.wet + hrs * 4) : Math.max(0, W.wet - hrs * 1.5);
   // wages + rent (career only affects wallet; stats tracked always)
   let wage = 0;
   for (const k in S.crews) wage += (CREWS[k] ? CREWS[k].wage : 0) * S.crews[k];
-  const pay = wage * clockDt / 86400;   // update 31: crew pay keeps its real-time pace (per 24 h of play), so running costs are unchanged
+  const pay = wage * (hasB33(S, 'solarfarm') ? (1 - U33.solarfarm.costCut) : 1) * clockDt / 86400;   // update 31: crew pay keeps its real-time pace (per 24 h of play), so running costs are unchanged
   if (!S.testMode && S.wallet < -5000) {
     if (onceEvery(S, 'broke', 3600 * 6)) feed(S, 'money', 'Crew pay is on hold: the wallet is low. Crews keep working, kindly.', true);
   } else { S.stats.wages += pay; if (!S.testMode) S.wallet = cents(S.wallet - pay); }
   rentTick(S, live);
-  try { hotelTick(S, live, U_H); } catch (e) { }   // update 26: the Airport Hotel's rooms, every night
+
   // contract weeks
   for (const k in S.contracts) {
     const c = S.contracts[k];
@@ -1393,6 +1415,9 @@ export function weatherEffect(S, w) {
     if (!open.length) return 'Low clouds close every runway end: arrivals hold or divert. PAPI + approach lights (Lv3) let planes land in low clouds; an ILS is only needed for fog.';
     return shut.length ? `Low clouds: RWY ${open.map(e => e.n + ' (' + how(e) + ')').join(', ')} open. RWY ${list(shut)} ${shut.length > 1 ? 'have' : 'has'} no approach lights, so planes use the open end or hold.` : `Low clouds: every runway end has PAPI or an ILS (RWY ${open.map(e => e.n + ' ' + how(e)).join(', ')}), so arrivals continue.`;
   }
+  if (w.kind === 'tstorm') return 'Severe thunderstorm: lightning holds pause ramp work while cells pass, plus wind shear go-arounds.';
+  if (w.kind === 'heavysnow') return S.crews.snow > 0 ? 'Heavy snow piles up 2x faster: snow crew & plows earn bonus pay.' : 'Heavy snow piles up fast! Plows, snow crew & De-icing Pad keep runways open.';
+  if (w.kind === 'icestorm') return hasB33(S, 'deicepad') ? 'Ice storm: freezing rain & heavy icing. Your De-icing Pad keeps departures on time for +50% bonus.' : 'Ice storm: freezing rain causes heavy frost delays. A De-icing Pad (Lv7) keeps flights on time.';
   if (w.kind === 'storm') return 'Ground stops while storm cells pass overhead.';
   if (w.kind === 'snow') return S.crews.snow > 0 ? 'Snow crew will plow the runways.' : 'Runways will need plowing: hire a snow crew or drive the plow.';
   if (w.kind === 'windy') {
@@ -1505,12 +1530,12 @@ export function computeStars(S) {
   const holding = S.flights.filter(f => f.phase === 'holding' && f.holdT > 60).length;
   const moods = S.stats.moods || [];
   const avgMood = moods.length ? moods.reduce((a, m) => a + m, 0) / moods.length : 0.75;
-  const happy = clamp(0.3 + 0.05 * highestTier(S) + 0.6 * avgMood + (S.goalBoost || 0) - 0.08 * holding, 0.1, 1);
+  const happy = clamp(0.3 + 0.05 * highestTier(S) + 0.6 * avgMood + (S.goalBoost || 0) + (hasB33(S, 'obsdeck') ? U33.obsdeck.happyBonus : 0) + (hasB33(S, 'catering') ? U33.catering.happyBonus : 0) - 0.08 * holding, 0.1, 1);
   const airlinesActive = Object.values(S.contracts).some(c => c.state === 'active');
   const fireCover = buildings(S).some(b => b.kind === 'firestation') || S.vehicles.some(v => v.type === 'fire') || S.crews.fire > 0;
   const broken = runways(S).filter(r => r.broken).length;
   const hz = runways(S).filter(r => r.hazard).length;
-  const safety = clamp(0.72 + (fireCover || !airlinesActive ? 0.22 : 0) - broken * 0.25 - hz * 0.15 - (S.safetyHits || 0) * 0.1, 0.1, 1);
+  const safety = clamp(0.72 + (fireCover || !airlinesActive ? 0.22 : 0) + (hasB33(S, 'security') ? U33.security.safetyBonus : 0) - broken * 0.25 - hz * 0.15 - (S.safetyHits || 0) * 0.1, 0.1, 1);
   const cs = Object.values(S.contracts).filter(c => c.state === 'active');
   const contract = cs.length ? cs.reduce((a, c) => a + c.sat, 0) / cs.length / 100 : 0.62;
   const parts = { ontime, happy, safety, contract };
@@ -1590,7 +1615,8 @@ export function tick(S, dt) {
   landTick(S, dt, LS_H);   // update 17: cars and travelers
   const quiet = introBlocks(S);
   try { interiorTick(S, dt, IN_H, quiet || introOn(S)); } catch (e) { if (!S._inErr) { console.warn('interior', e); Object.defineProperty(S, '_inErr', { value: true, enumerable: false }); } }   // update 19
-  if (!quiet) spawning(S, dt);
+  if (!quiet) spawning(S, isHolidayRush(S) ? dt * U33.holiday.spawnMult : dt);
+  try { u33Tick(S, dt, true, U_H); } catch (e) { if (!S._u33Err) { console.warn('u33 tick', e); Object.defineProperty(S, '_u33Err', { value: true, enumerable: false }); } }
   for (const f of S.flights) updateFlight(S, f, dt, g);
   for (const f of S.flights) if (f.phase === 'departed') releaseFlight(S, f);
   S.flights = S.flights.filter(f => f.phase !== 'departed');
@@ -1698,7 +1724,7 @@ export function catchUp(S, seconds) {
   };
   const acc = { ga: 0 };
   let t = 0;
-  WX.setPace(DAY_REAL_S / 86400);   // nightly rent / hotel keep the old once-per-real-day pace while away (update 32: a game day = 30 real min)
+  WX.setPace(DAY_REAL_S / 86400);   // nightly rent keeps the old once-per-real-day pace while away (update 32: a game day = 30 real min)
   for (const k in S.contracts) if (S.contracts[k]) delete S.contracts[k].awayXP;
   try {
   while (t < seconds) {

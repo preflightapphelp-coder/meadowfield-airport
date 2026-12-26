@@ -4,7 +4,7 @@
 // off when the lots are full, or mostly stay home when no road reaches the terminal. The share that made it scales the
 // passenger fee and how many people walk out to board. Cars and walkers are drawn from S.ls.cars + S.simTime, so the co-op
 // guest (who gets the host's snapshots and runs the same clock) sees the same cars without any extra messages.
-import { LANDSIDE as L, BUILD, TERMINAL_KINDS, MAP, U25, U26 } from './data.js';
+import { LANDSIDE as L, BUILD, TERMINAL_KINDS, MAP, U25, U26, U33 } from './data.js';
 import { CELL, cellCenter, ckey, occMap, blockCells, hwyRow, addBlock, rebuildPavement, cellBlockedByObjects } from './blocks.js';
 import { inOBB, toWorld, rnd } from './util.js';
 import { parcelAt } from './world.js';
@@ -25,7 +25,7 @@ export const HWY_EDGE_GZ = Math.floor(MAP.z1 / CELL);   // z 490-500: the first 
 // lane: centre line of a drop-off lane (airline terminals), fil: fillet radius where the driveway T's into the front.
 export function frontSpec(o) {
   const B = BUILD[o.kind]; if (!B) return null;
-  if (tierOf(o) >= 2) return { side: -1, stop: o.d / 2 + 9.7, half: B.w / 2 + 3, lane: o.d / 2 + 11.4, laneW: 3.4, fil: 3.5, term: true };
+  if (tierOf(o) >= 2) return { side: -1, stop: o.d / 2 + 9.7, half: B.w / 2 + 3, lane: o.d / 2 + 12.0, laneW: 4.6, fil: 3.5, term: true };
   switch (o.kind) {
     case 'shack': return { side: -1, stop: 5.25, half: 7.5, fil: 2.5 };
     case 'firestation': return { side: 1, stop: 6, half: 8, fil: 2.5 };
@@ -42,12 +42,23 @@ export function frontSpec(o) {
     case 'rental': return { side: -1, stop: o.d / 2, half: o.w / 2 - 2, fil: 2.5 };
     case 'cargo': return { side: -1, stop: o.d / 2, half: 8, fil: 2.5 };
     case 'garage': return { side: -1, stop: o.d / 2, half: 5, fil: 2.5 };
-    case 'hotel': return { side: -1, stop: o.d / 2, half: o.w / 2 - 2, fil: 3 };
+    case 'weatherstation': return { side: -1, stop: o.d / 2, half: o.w / 2 - 1, fil: 2 };
+    case 'obsdeck': return { side: -1, stop: o.d / 2, half: o.w / 2 - 1, fil: 2.5 };
+    case 'skydive': return { side: -1, stop: o.d / 2, half: o.w / 2 - 1, fil: 2.5 };
+    case 'helipad': return { side: -1, stop: o.d / 2, half: o.w / 2 - 1, fil: 2 };
+    case 'celllot': return { side: -1, stop: o.d / 2, half: o.w / 2 - 2, fil: 3 };
+    case 'security': return { side: -1, stop: o.d / 2, half: o.w / 2 - 1, fil: 2.5 };
+    case 'museum': return { side: -1, stop: o.d / 2, half: o.w / 2 - 2, fil: 3 };
+    case 'catering': return { side: -1, stop: o.d / 2, half: o.w / 2 - 1, fil: 2.5 };
+    case 'longpark': return { side: -1, stop: o.d / 2, half: o.w / 2 - 2, fil: 3 };
+    case 'solarfarm': return { side: -1, stop: o.d / 2, half: o.w / 2 - 2, fil: 2 };
+    case 'mover': return { side: -1, stop: o.d / 2, half: o.w / 2 - 2, fil: 3 };
+    case 'crewbase': return { side: -1, stop: o.d / 2, half: o.w / 2 - 2, fil: 3 };
     case 'subway': return { side: -1, stop: o.d / 2, half: o.w / 2 - 3, fil: 3 };
   }
   return null;
 }
-export const SVC_KINDS = ['firestation', 'fuelpump', 'fuelfarm', 'tower', 'flightschool', 'diner', 'mxhangar', 'fbo', 'deicepad', 'rental', 'cargo', 'garage', 'hotel', 'subway'];   // update 26: + batch 2
+export const SVC_KINDS = ['firestation', 'fuelpump', 'fuelfarm', 'tower', 'flightschool', 'diner', 'mxhangar', 'fbo', 'deicepad', 'rental', 'cargo', 'garage', 'subway', 'weatherstation', 'obsdeck', 'skydive', 'helipad', 'celllot', 'security', 'museum', 'catering', 'longpark', 'solarfarm', 'mover', 'crewbase'];   // update 26: + batch 2
 // update 26: the garage's entrance (cars drive in through the landside opening and park out of sight on the decks)
 export const garageGate = (o, k = 0) => toWorld(o, 0, -o.d / 2 + k);
 // update 25: the diner's own nose-in spaces on its landside forecourt (local -z), facing the building; aisle along the slab edge
@@ -78,13 +89,24 @@ export function roadNet(S) {
     for (const [dx, dz] of N4) { const k = ckey(b.gx + dx, b.gz + dz), nb = roads.get(k); if (nb && !prev.has(k)) { prev.set(k, ckey(b.gx, b.gz)); q.push(nb); } }
   }
   const conn = new Set(prev.keys());
+  const toLoc = (o, p) => { const dx = p.x - o.x, dz = p.z - o.z, co = Math.cos(o.yaw), si = Math.sin(o.yaw); return { x: dx * co - dz * si, z: dx * si + dz * co }; };
   const terms = [];
   for (const o of S.objects) {
     if (o.type !== 'building' || !TERMINAL_KINDS.includes(o.kind)) continue;
-    const door = landDoor(o), ob = obb(o, 7.5);
-    let best = null, bd = 1e9;
-    for (const k of conn) { const b = roads.get(k), c = cellCenter(b.gx, b.gz), d = Math.hypot(c.x - door.x, c.z - door.z); if ((d <= 17 || inOBB(c, ob)) && d < bd) { bd = d; best = k; } }
-    terms.push({ id: o.id, o, tier: tierOf(o), door, cell: best, conn: !!best });
+    const door = landDoor(o), ob = obb(o, 7.5), F = frontSpec(o);
+    let best = null, bd = 1e9, drawBest = null, dbd = 1e9;
+    for (const [k, b] of roads) {
+      const c = cellCenter(b.gx, b.gz);
+      const l = toLoc(o, c), u = l.x, v = F ? F.side * l.z : -l.z;
+      const inFront = F && Math.abs(u) <= F.half + 10 && v >= F.stop - 4 && v <= F.stop + 24;
+      const d = Math.hypot(c.x - door.x, c.z - door.z);
+      if (!inFront && d > 17 && !inOBB(c, ob)) continue;
+      // prefer straight-in cells centered on the drop-off lane over side stubs
+      const score = (F ? Math.abs(v - (F.term ? F.lane + 6 : F.stop + 5)) * 1.4 + Math.max(0, Math.abs(u) - (F.half - 4)) * 2.2 + Math.abs(u) * 0.15 : d);
+      if (score < dbd) { dbd = score; drawBest = k; }
+      if (conn.has(k) && score < bd) { bd = score; best = k; }
+    }
+    terms.push({ id: o.id, o, tier: tierOf(o), door, cell: best, drawCell: best || drawBest, conn: !!best });
   }
   // update 24: fire station, fuel pump, fuel farm and tower get a driveway from the nearest road (connected roads first)
   const svc = [];
@@ -96,6 +118,7 @@ export function roadNet(S) {
     if (best) svc.push({ id: o.id, o, door, cell: best, conn: conn.has(best) });
   }
   const lots = [];
+  const lotCellOwner = new Map();
   for (const b of S.blocks || []) {
     if (b.k !== 'lot') continue;
     const cells = blockCells(b), own = new Set(cells.map(c => ckey(c.gx, c.gz)));
@@ -104,7 +127,21 @@ export function roadNet(S) {
     const ctr = { x: b.gx * CELL - CELL / 2 + CELL, z: b.gz * CELL + CELL };
     let term = null, td = 1e9;
     for (const t of terms) { const d = Math.hypot(t.door.x - ctr.x, t.door.z - ctr.z); if (d < td) { td = d; term = t; } }
-    lots.push({ id: b.id, b, ctr, access, conn: !!access, spaces: lotSpaces(b), term });
+    const entry = { id: b.id, b, cells, ctr, access, conn: !!access, spaces: lotSpaces(b), term };
+    lots.push(entry);
+    for (const c of cells) lotCellOwner.set(ckey(c.gx, c.gz), entry);
+  }
+  // propagate road access across directly touching parking lots
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const l of lots) {
+      if (l.conn) continue;
+      for (const c of l.cells) for (const [dx, dz] of N4) {
+        const nb = lotCellOwner.get(ckey(c.gx + dx, c.gz + dz));
+        if (nb && nb !== l && nb.conn) { l.conn = true; l.access = nb.access; changed = true; break; }
+      }
+    }
   }
   // update 26: parking garages count as parking once their driveway reaches a road linked to Hwy 9
   const garages = [];
@@ -134,7 +171,8 @@ export function airlineAccess(S) {
   const used = new Map(); for (const c of (S.ls && S.ls.cars) || []) used.set(c.l, (used.get(c.l) || 0) + 1);
   const gs = (net.garages || []).filter(g => g.conn), GS = U26.garage.spaces;
   const gUsed = new Map(); for (const c of (S.ls && S.ls.cars) || []) if (c.g) gUsed.set(c.g, (gUsed.get(c.g) || 0) + 1);
-  const total = lots.length * L.spaces + gs.length * GS, taken = lots.reduce((a, l) => a + Math.min(L.spaces, used.get(l.id) || 0), 0) + gs.reduce((a, g) => a + Math.min(GS, gUsed.get(g.id) || 0), 0);   // update 26: + garages
+  const extraCap = (net.svc || []).reduce((a, s) => a + (s.conn ? (s.o.kind === 'celllot' ? U33.celllot.spaces : s.o.kind === 'longpark' ? U33.longpark.spaces : 0) : 0), 0);
+  const total = lots.length * L.spaces + gs.length * GS + extraCap, taken = lots.reduce((a, l) => a + Math.min(L.spaces, used.get(l.id) || 0), 0) + gs.reduce((a, g) => a + Math.min(GS, gUsed.get(g.id) || 0), 0);   // update 33: + cell lot & long-term parking
   return { terminals: at.length, connected: at.filter(t => t.conn).length, shack: net.terms.some(t => t.tier < 2 && t.conn), lots: lots.length, lotsAll: net.lots.length, garages: gs.length, garagesAll: (net.garages || []).length, total, taken, free: total - taken };
 }
 function freeSpace(S, net, termId) {
@@ -237,15 +275,28 @@ export function pickHighwayRow(S) {
   }
   return L.hwyGz;
 }
-export function autoConnect(S, term, budget = 45) {
-  // BFS over free cells from the squares around the terminal's landside to a square touching the highway
+export function autoConnect(S, term, budget = 60, opts = {}) {
+  // update 33: connect terminal curb cleanly to the nearest existing connected road (or Hwy 9 if none), straight-in
   const h = hwyRow(S); if (h === null) return false;
-  const occ = occMap(S), door = landDoor(term), ob = obb(term, 7.5);
+  const net = roadNet(S);
+  const existing = net.terms.find(t => t.id === term.id);
+  if (existing && existing.conn) return true;
+  const occ = occMap(S), door = landDoor(term), F = frontSpec(term);
+  const toLoc = (p) => { const dx = p.x - term.x, dz = p.z - term.z, co = Math.cos(term.yaw), si = Math.sin(term.yaw); return { x: dx * co - dz * si, z: dx * si + dz * co }; };
   const g0 = Math.round(door.x / CELL), z0 = Math.floor(door.z / CELL);
   const starts = [];
-  for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
+  for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) {
     const gx = g0 + dx, gz = z0 + dz, c = cellCenter(gx, gz);
-    if ((Math.hypot(c.x - door.x, c.z - door.z) <= 17 || inOBB(c, ob)) && gz !== h && cellFree(S, occ, gx, gz)) starts.push({ gx, gz, d: Math.hypot(c.x - door.x, c.z - door.z) });
+    if (gz === h || !cellFree(S, occ, gx, gz)) continue;
+    const l = toLoc(c), u = l.x, v = F ? F.side * l.z : -l.z;
+    const ok = F ? (Math.abs(u) <= F.half + 4 && v >= F.stop - 2 && v <= F.stop + 22) : (Math.hypot(c.x - door.x, c.z - door.z) <= 19);
+    if (ok) starts.push({ gx, gz, d: Math.abs(u) * 0.6 + Math.abs(v - (F ? F.lane + 6 : 16)) });
+  }
+  if (!starts.length) {
+    for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
+      const gx = g0 + dx, gz = z0 + dz, c = cellCenter(gx, gz);
+      if (gz !== h && cellFree(S, occ, gx, gz) && Math.hypot(c.x - door.x, c.z - door.z) <= 19) starts.push({ gx, gz, d: Math.hypot(c.x - door.x, c.z - door.z) });
+    }
   }
   starts.sort((a, b) => a.d - b.d);
   const prev = new Map(), q = [];
@@ -254,6 +305,10 @@ export function autoConnect(S, term, budget = 45) {
   for (let qi = 0; qi < q.length && !end; qi++) {
     const c = q[qi];
     if (c.gz === h - 1 || c.gz === h + 1) { end = c; break; }
+    for (const [dx, dz] of N4) {
+      if (net.conn.has(ckey(c.gx + dx, c.gz + dz))) { end = c; break; }
+    }
+    if (end) break;
     if (c.n >= budget) continue;
     for (const [dx, dz] of N4) {
       const gx = c.gx + dx, gz = c.gz + dz, k = ckey(gx, gz);
@@ -265,18 +320,106 @@ export function autoConnect(S, term, budget = 45) {
   const cells = []; let k = ckey(end.gx, end.gz);
   while (k) { cells.push(k); k = prev.get(k); }
   for (const s of cells) { const [gx, gz] = s.split(',').map(Number); addBlock(S, { k: 'road', gx, gz }, null, { starter: true, auto: true }); occ.set(s, { k: 'road' }); }
-  // a free lot beside the first squares of the new road (nearest the terminal)
-  const near = cells.slice().reverse().slice(0, 6);
-  for (const s of near) {
-    const [gx, gz] = s.split(',').map(Number);
-    for (const [ox, oz] of [[1, 0], [-2, 0], [0, 1], [0, -2], [1, -1], [-2, -1], [-1, 1], [-1, -2]]) {
-      const ax = gx + ox, az = gz + oz, cs = [[ax, az], [ax + 1, az], [ax, az + 1], [ax + 1, az + 1]];
-      if (cs.some(([x, z]) => z === h) || !cs.every(([x, z]) => cellFree(S, occ, x, z))) continue;
-      addBlock(S, { k: 'lot', gx: ax, gz: az, size: 2 }, null, { starter: true, auto: true });
-      return true;
+  if (!opts.noLot && !(S.blocks || []).some(b => b.k === 'lot')) {
+    const near = cells.slice().reverse().slice(0, 6);
+    for (const s of near) {
+      const [gx, gz] = s.split(',').map(Number);
+      for (const [ox, oz] of [[1, 0], [-2, 0], [0, 1], [0, -2], [1, -1], [-2, -1], [-1, 1], [-1, -2]]) {
+        const ax = gx + ox, az = gz + oz, cs = [[ax, az], [ax + 1, az], [ax, az + 1], [ax + 1, az + 1]];
+        if (cs.some(([x, z]) => z === h) || !cs.every(([x, z]) => cellFree(S, occ, x, z))) continue;
+        addBlock(S, { k: 'lot', gx: ax, gz: az, size: 2 }, null, { starter: true, auto: true });
+        return true;
+      }
     }
   }
   return true;
+}
+
+// update 33: clean up auto-generated dead-end road stubs, link unconnected terminals, and link nearby unconnected parking lots.
+// Never deletes player-placed roads (!b.auto && !b.frontage && !b.spur).
+export function repairLandsideRoads(S) {
+  if (!S || !S.ls) return false;
+  const h = hwyRow(S); if (h === null) return false;
+  S.blocks = S.blocks || [];
+  let changed = false;
+
+  // 1) Prune auto-generated dead-end road stubs (degree <= 1, not touching Hwy 9, lot, or serving any building)
+  for (let pass = 0; pass < 12; pass++) {
+    const net = roadNet(S);
+    const keep = new Set();
+    for (const t of net.terms) { if (t.cell) keep.add(t.cell); if (t.drawCell) keep.add(t.drawCell); }
+    for (const s of net.svc || []) if (s.cell) keep.add(s.cell);
+    const lotCells = new Set();
+    for (const b of S.blocks) if (b.k === 'lot') for (const c of blockCells(b)) lotCells.add(ckey(c.gx, c.gz));
+    const roadSet = new Set(S.blocks.filter(b => b.k === 'road').map(b => ckey(b.gx, b.gz)));
+    const drop = new Set();
+    for (const b of S.blocks) {
+      if (b.k !== 'road') continue;
+      if (!b.auto && !b.frontage && !b.spur) continue;   // never delete player-placed roads
+      const k = ckey(b.gx, b.gz);
+      if (keep.has(k) || b.gz === h - 1 || b.gz === h + 1) continue;
+      let deg = 0, nearLot = false;
+      for (const [dx, dz] of N4) {
+        const nk = ckey(b.gx + dx, b.gz + dz);
+        if (roadSet.has(nk)) deg++;
+        if (lotCells.has(nk)) nearLot = true;
+      }
+      if (deg <= 1 && !nearLot) drop.add(b.id);
+    }
+    if (!drop.size) break;
+    S.blocks = S.blocks.filter(b => !drop.has(b.id));
+    changed = true;
+  }
+
+  // 2) Connect any unconnected airline terminals cleanly to the nearest connected road
+  const terms = (S.objects || []).filter(o => o.type === 'building' && tierOf(o) >= 2);
+  for (const t of terms) {
+    const net = roadNet(S);
+    const info = net.terms.find(x => x.id === t.id);
+    if (!info || !info.conn) {
+      if (autoConnect(S, t, 60, { noLot: true })) changed = true;
+    }
+  }
+
+  // 3) Connect any unconnected parking lots within 6 cells of a connected road
+  const net3 = roadNet(S);
+  const occ = occMap(S);
+  for (const lot of net3.lots) {
+    if (lot.conn) continue;
+    const prev = new Map(), q = [];
+    for (const c of lot.cells) for (const [dx, dz] of N4) {
+      const gx = c.gx + dx, gz = c.gz + dz, k = ckey(gx, gz);
+      if (gz === h || prev.has(k) || !cellFree(S, occ, gx, gz)) continue;
+      prev.set(k, null); q.push({ gx, gz, n: 0 });
+    }
+    let end = null;
+    for (let qi = 0; qi < q.length && !end; qi++) {
+      const c = q[qi];
+      for (const [dx, dz] of N4) if (net3.conn.has(ckey(c.gx + dx, c.gz + dz))) { end = c; break; }
+      if (end || c.n >= 5) continue;
+      for (const [dx, dz] of N4) {
+        const gx = c.gx + dx, gz = c.gz + dz, k = ckey(gx, gz);
+        if (gz === h || prev.has(k) || !cellFree(S, occ, gx, gz)) continue;
+        prev.set(k, ckey(c.gx, c.gz)); q.push({ gx, gz, n: c.n + 1 });
+      }
+    }
+    if (end) {
+      let k = ckey(end.gx, end.gz);
+      while (k) {
+        const [gx, gz] = k.split(',').map(Number);
+        addBlock(S, { k: 'road', gx, gz }, null, { starter: true, auto: true });
+        occ.set(k, { k: 'road' });
+        k = prev.get(k);
+      }
+      changed = true;
+    }
+  }
+
+  if (changed) {
+    if (S.ver) S.ver.layout = (S.ver.layout || 0) + 1;
+    rebuildPavement(S);
+  }
+  return changed;
 }
 export function migrateLandside(S) {
   if (S.ls) return false;

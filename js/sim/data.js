@@ -11,20 +11,20 @@ export const MAX_LEVEL = 24;
 export const LEVEL_UNLOCKS = {
   1: 'Roads from Hwy 9, concrete pads, Pilot Shack, fuel pump and fuel truck, tie-downs and a T-hangar, runway up to 4,500 ft; hangar, ops truck, baggage cart and tug can be bought',
   2: 'Control tower (build it), Flight School, second hangar, more tie-downs, Pilot Shack lounge',
-  3: 'Airport Diner, hangar office, more farmland, PAPI and approach lights (land in low clouds)',
-  4: 'Maintenance Hangar + Mechanic, paved runway upgrade (the starter strip is gravel until then), 5,000 ft cap, taxiway edge lights, snowplow; charters',
-  5: 'Fuel Farm, Regional Terminal (2 gates), Prairie Hop, parking lots, café, fire & rescue, baggage cart; highway parcels',
-  6: 'Private Jet FBO (business jets), extra gates, Lakeshore Air, pushback tug',
-  7: 'De-icing Pad & Snowplow Barn, Rental Car Center, high-vis outfits',
-  8: 'Cargo Hangar (overnight freight), Parking Garage, ILS (CAT I): lets planes land in fog',
-  9: 'Airport Hotel, de-icing truck, 6,500 ft cap',
-  10: 'Airport Subway / People Mover, Commuter Terminal, SkyBud, shops',
-  11: 'Northstar Connection, field-jacket outfits, more highway parcels',
-  12: 'Second runway, follow-me car, upgraded fire station',
-  13: 'Neighbor soundproofing; some city-edge parcels',
-  14: 'Jet-bridge upgrades; hotels appear in Bellwater',
+  3: 'Weather Station & Radar (Tier 1), Airport Diner, hangar office, more farmland, PAPI and approach lights (land in low clouds)',
+  4: 'Observation Deck, Skydiving Center, Maintenance Hangar + Mechanic, paved runway upgrade, 5,000 ft cap, taxiway edge lights, snowplow; charters',
+  5: 'Helipad, Fuel Farm, Regional Terminal (2 gates), Prairie Hop, parking lots, café, fire & rescue, baggage cart; highway parcels',
+  6: 'Cell Phone & Rideshare Lot, Weather Radar Dome (Tier 2), Private Jet FBO (business jets), extra gates, Lakeshore Air, pushback tug',
+  7: 'Airport Police & Security HQ, De-icing Pad & Snowplow Barn, Rental Car Center, high-vis outfits',
+  8: 'Aviation Museum, Cargo Hangar (overnight freight), Parking Garage, ILS (CAT I): lets planes land in fog',
+  9: 'Airline Catering Kitchen, de-icing truck, 6,500 ft cap',
+  10: 'Long-Term Parking & Shuttle, Doppler Radar Tower (Tier 3), Airport Subway, Commuter Terminal, SkyBud, shops',
+  11: 'Solar Farm, Northstar Connection, field-jacket outfits, more highway parcels',
+  12: 'Inter-Terminal People Mover, second runway, follow-me car, upgraded fire station',
+  13: 'Crew Base & Simulator Center, neighbor soundproofing; some city-edge parcels',
+  14: 'Jet-bridge upgrades; Bellwater waterfront grows',
   15: 'Mainline Terminal, Liberty Airways, Pacific Crest, FreightLine Cargo, 8,500 ft cap',
-  16: 'Hotel connection, manager outfits, driveable fire truck',
+  16: 'Manager outfits, driveable fire truck',
   17: 'More city-edge parcels, offices in Bellwater',
   18: 'Customs hall, longer-haul domestic routes',
   19: 'ILS CAT II, more city parcels',
@@ -52,9 +52,9 @@ export const XP = {
 // Aircraft classes. len/rad in world units. need = min runway length (units).
 export const AC = {
   ga: { name: 'Cessna 172', rad: 3.67, need: 60, app: 24, taxi: 6, size: 1, stay: [90, 170], fuel: 120, fees: { landing: 40, park: 25, pax: 0 }, fuelCost: 70 },   // update 6: a little more for early career. update 10: avgas wholesale $70 vs $120 sale
-  regional: { name: 'Turboprop 70', rad: 6.0, need: 100, app: 28, taxi: 6.5, size: 2, stay: [100, 150], fuel: 300, fees: { landing: 250, park: 150, pax: 120 }, fuelCost: 175 },
-  jet: { name: 'Twinjet 320', rad: 8.0, need: 180, app: 31, taxi: 7, size: 3, stay: [120, 170], fuel: 700, fees: { landing: 600, park: 300, pax: 350 }, fuelCost: 410 },
-  heavy: { name: 'Widebody 787', rad: 11.33, need: 280, app: 33, taxi: 7, size: 4, stay: [150, 200], fuel: 1800, fees: { landing: 1500, park: 600, pax: 900 }, fuelCost: 1050 },
+  regional: { name: 'Turboprop 70', rad: 6.0, need: 100, app: 28, taxi: 6.5, size: 2, stay: [100, 150], fuel: 300, fees: { landing: 250, park: 150, pax: 145 }, fuelCost: 175 },
+  jet: { name: 'Twinjet 320', rad: 8.0, need: 180, app: 31, taxi: 7, size: 3, stay: [120, 170], fuel: 700, fees: { landing: 600, park: 300, pax: 410 }, fuelCost: 410 },
+  heavy: { name: 'Widebody 787', rad: 11.33, need: 280, app: 33, taxi: 7, size: 4, stay: [150, 200], fuel: 1800, fees: { landing: 1500, park: 600, pax: 1050 }, fuelCost: 1050 },
 };
 // width rank each class needs (1 narrow, 2 standard, 3 wide)
 export const REQ_WIDTH = { ga: { rwy: 1, twy: 1 }, regional: { rwy: 2, twy: 2 }, jet: { rwy: 3, twy: 2 }, heavy: { rwy: 3, twy: 3 } };
@@ -87,10 +87,10 @@ export const BUILD = {
   commuter: { name: 'Commuter Terminal', short: 'Jet bridges, 3 gates', icon: '🏢', kind: 'place', level: 10, size: 'large', cost: 120000, tier: 3, gates: 3, gateSize: 3, w: 62, d: 20, desc: 'Jet bridges, 3 jet gates.' },
   mainline: { name: 'Mainline Terminal', short: '737/A320 gates, food court', icon: '🏬', kind: 'place', level: 15, size: 'large', cost: 350000, tier: 4, gates: 4, gateSize: 3, w: 86, d: 24, desc: '737/A320-class gates, food court.' },
   hub: { name: 'International Hub', short: 'Widebody gates, customs', icon: '🌐', kind: 'place', level: 20, size: 'large', cost: 800000, tier: 5, gates: 4, gateSize: 4, w: 120, d: 28, desc: 'Widebody gates, customs.' },
-  thangar: { name: 'T-hangar', short: 'Two planes, $360 a night', icon: '🏚️', kind: 'place', level: 1, size: 'small', cost: 2500, w: 14, d: 10, rent: 180, desc: 'Cheap starter hangar for two based planes. Pays $360 rent every night.' },
+  thangar: { name: 'T-hangar', short: 'Two planes, $280 a night', icon: '🏚️', kind: 'place', level: 1, size: 'small', cost: 2500, w: 14, d: 10, rent: 140, desc: 'Cheap starter hangar for two based planes. Pays $280 rent every night.' },
   pave: { name: 'Pave runway', short: 'Asphalt + lights, +25% fees', icon: '🚧', kind: 'tap', level: 4, size: 'medium', cost: 150, desc: 'Tap the gravel strip. Turns it into asphalt with markings and lights: +25% landing fees. $150 per block.' },
   papi: { name: 'PAPI + approach lights', short: 'Lights the final approach', icon: '💡', kind: 'tap', level: 3, size: 'small', cost: 3000, desc: 'Tap a runway end. Lights the final approach so planes can land in low clouds. Fog still needs an ILS.' },
-  hangar: { name: 'Hangar', short: 'Based planes, $900 a night', icon: '🛩️', kind: 'place', level: 1, size: 'medium', cost: 8000, w: 20, d: 16, rent: 450, desc: 'Big hangar for based planes. Pays $900 rent every night.' },
+  hangar: { name: 'Hangar', short: 'Based planes, $700 a night', icon: '🛩️', kind: 'place', level: 1, size: 'medium', cost: 8000, w: 20, d: 16, rent: 350, desc: 'Big hangar for based planes. Pays $700 rent every night.' },
   tower: { name: 'Control Tower', short: 'Hire a tower controller', icon: '🗼', kind: 'place', level: 2, size: 'medium', cost: 9000, w: 8, d: 8, desc: 'A control tower with a beacon over the field. Lets you hire a tower controller (Crew tab) to clear takeoffs for you. Planes are cleared after 25 s without one.' },
   fuelpump: { name: 'Fuel Pump', short: 'Fuel trucks refill here', icon: '⛽', kind: 'place', level: 1, size: 'small', cost: 3000, w: 7, d: 5, desc: 'Fuel trucks refill here.' },
   fuelfarm: { name: 'Fuel Farm', short: 'Cheaper fuel, fast truck refills', icon: '🛢️', kind: 'place', level: 5, size: 'medium', cost: 18000, w: 16, d: 10, desc: 'White Avgas and Jet-A tanks inside a safety berm. Buys fuel in bulk (20% cheaper per gallon on every fueling job), refills up to 3 fuel trucks at once and about 3x faster than the starter pump. Gets a driveway from a nearby road and an apron out to a nearby taxiway.' },   // update 25: Lv5, $18,000 (was Lv7, $20,000)
@@ -103,13 +103,25 @@ export const BUILD = {
   rental: { name: 'Rental Car Center', short: 'Renters pay, eases parking', icon: '🚙', kind: 'place', level: 7, size: 'medium', cost: 24000, w: 22, d: 18, desc: 'A rental counter with a fleet lot of cars. Once a road links it to Hwy 9, arriving airline passengers and VIPs rent cars ($40 to $60 each), and travelers returning a rental for their flight need no parking space.' },
   cargo: { name: 'Cargo Hangar & Ramp', short: 'Overnight freight flights', icon: '📦', kind: 'place', level: 8, size: 'large', cost: 34000, w: 30, d: 20, desc: 'A freight warehouse with roll-up doors and a cargo ramp. From 9 pm to 6 am, FreightLine feeder freighters (boxy turboprops, and jets when you have a jet stand) fly in overnight: strong freight handling fees plus fuel, while passenger traffic is quiet. They park on ramp stands and need freight loaded (the baggage cart), fuel and a pushback.' },
   garage: { name: 'Parking Garage', short: '44 spaces, $36 a car', icon: '🅿️', kind: 'place', level: 8, size: 'medium', cost: 30000, w: 20, d: 22, desc: 'A four-level parking structure on a lot-sized footprint: 44 spaces (nearly four surface lots) at $36 a car. Run a road to its entrance (landside) that reaches Hwy 9, like a parking lot.' },
-  hotel: { name: 'Airport Hotel', short: 'Nightly room revenue', icon: '🏨', kind: 'place', level: 9, size: 'large', cost: 45000, w: 22, d: 16, desc: 'A multi-story hotel with a covered entrance. Overnight flight crews, late arrivals and delayed travelers book rooms: room revenue every night that grows with your airport level and the flights you handle.' },
+  // update 33: 12 new airport buildings (no hotel/lodging)
+  weatherstation: { name: 'Weather Station & Radar', short: 'Unlocks weather forecast (3 tiers)', icon: '📡', kind: 'place', level: 3, size: 'small', cost: 14000, w: 10, d: 10, desc: 'Unlocks weather forecasts and advance storm/fog warnings. Starts as Tier 1 Instrument Mast (Today + Tomorrow). Tap to upgrade to Tier 2 Radar Dome (3-day forecast, Lv6, $35,000) and Tier 3 Doppler Radar Tower (7-day forecast, Lv10, $95,000).' },
+  obsdeck: { name: 'Observation Deck', short: 'Plane-spotting park, +happiness', icon: '🔭', kind: 'place', level: 4, size: 'medium', cost: 28000, w: 14, d: 12, desc: 'An elevated plane-spotting park with binoculars and benches. Boosts passenger happiness (+8%) and brings steady visitor donations.' },
+  skydive: { name: 'Skydiving Center', short: 'Jump planes & tandem GA traffic', icon: '🪂', kind: 'place', level: 4, size: 'medium', cost: 42000, w: 14, d: 12, desc: 'A lively drop-zone hangar with jump planes and tandem skydivers on clear days. Brings extra GA sorties and pays jump fees.' },
+  helipad: { name: 'Helipad', short: 'Medevac, news & tour choppers', icon: '🚁', kind: 'place', level: 5, size: 'medium', cost: 38000, w: 14, d: 14, desc: 'A lit H-marked helipad with windsock and beacons. Attracts medevac, news and scenic tour helicopters that pay landing fees and boost medical emergency rewards.' },
+  celllot: { name: 'Cell Phone & Rideshare Lot', short: 'Eases curb traffic, +24 spaces', icon: '📱', kind: 'place', level: 6, size: 'medium', cost: 55000, w: 20, d: 16, desc: 'A landside waiting lot and rideshare pickup zone. Relieves terminal curb congestion (+24 traveler pickup capacity) and earns rideshare fees when connected to a road.' },
+  security: { name: 'Police & Security HQ', short: 'Faster screening, handles incidents', icon: '🚔', kind: 'place', level: 7, size: 'medium', cost: 125000, w: 18, d: 14, desc: 'Airport police and security command center. Speeds up airline turnarounds (-15% gate wait), boosts safety rating (+8%) and handles lost or unruly passenger incidents automatically for bonus pay.' },
+  museum: { name: 'Aviation Museum', short: 'Vintage planes, ticket income', icon: '🏛️', kind: 'place', level: 8, size: 'large', cost: 140000, w: 24, d: 18, desc: 'A heritage hangar with classic vintage aircraft on display outside. Attracts visitors from Bellwater and pays steady museum ticket income.' },
+  catering: { name: 'Airline Catering Kitchen', short: 'Catering trucks service jets', icon: '🍱', kind: 'place', level: 9, size: 'large', cost: 165000, w: 20, d: 14, desc: 'A high-lift airline commissary. Catering trucks drive out to service parked regional and mainline jets, paying catering fees per flight and boosting passenger happiness.' },
+  longpark: { name: 'Long-Term Parking & Shuttle', short: '60 spaces + terminal shuttles', icon: '🚌', kind: 'place', level: 10, size: 'large', cost: 240000, w: 26, d: 20, desc: 'A big remote parking lot (60 spaces) with shuttle buses that run along your roads to the terminals. Keeps travelers arriving even at busy hubs and earns steady parking revenue.' },
+  solarfarm: { name: 'Solar Farm', short: 'Cuts running costs by 20%', icon: '☀️', kind: 'place', level: 11, size: 'large', cost: 380000, w: 28, d: 22, desc: 'Rows of utility-scale solar panels. Cuts crew wages and wholesale fuel costs by 20% and earns nightly clean-energy grid credits.' },
+  mover: { name: 'Inter-Terminal People Mover', short: 'Links terminals, +15% pax flow', icon: '🚝', kind: 'place', level: 12, size: 'large', cost: 320000, w: 22, d: 12, desc: 'An elevated automated train linking your terminals together. Boosts passenger flow (+15% pax fees) and earns transfer fees when you operate 2 or more terminals.' },
+  crewbase: { name: 'Crew Base & Sim Center', short: '+20% airline payouts, sim fees', icon: '🧑‍✈️', kind: 'place', level: 13, size: 'large', cost: 450000, w: 24, d: 18, desc: 'Airlines base flight crews and run full-motion simulators here. Boosts airline contract & flight payouts by 20% and earns daily simulator training revenue.' },
   subway: { name: 'Airport Subway Station', short: 'People mover from Bellwater', icon: '🚇', kind: 'place', level: 10, size: 'large', cost: 60000, w: 28, d: 12, desc: 'An elevated people-mover station with a rail spur to Bellwater at the map edge. Trains bring waves of travelers straight to the airport, no parking needed: far more of each flight’s travelers make it, and each party pays a small transit fee.' },
   firestation: { name: 'Fire Station', short: 'Rescue coverage', icon: '🚒', kind: 'place', level: 5, size: 'medium', cost: 20000, w: 16, d: 12, desc: 'Rescue coverage (safety rating).' },
   ils: { name: 'ILS (per runway end)', short: 'Land in fog, per runway end', icon: '📡', kind: 'tap', level: 8, size: 'small', cost: 25000, desc: 'Tap near a runway end. Lets planes land in fog. Priced per runway end: each end needs its own.' },
   bulldoze: { name: 'Remove', short: 'Tap something to remove it', icon: '🧹', kind: 'tap', level: 1, size: 'small', cost: 0, desc: 'Tap something to remove it.' },
 };
-export const BUILD_ORDER = ['runway', 'taxiway', 'standS', 'standM', 'standL', 'road', 'pad', 'lot', 'shack', 'regional', 'commuter', 'mainline', 'hub', 'thangar', 'hangar', 'tower', 'fuelpump', 'fuelfarm', 'flightschool', 'diner', 'mxhangar', 'fbo', 'deicepad', 'rental', 'cargo', 'garage', 'hotel', 'subway', 'firestation', 'ils', 'pave', 'papi', 'bulldoze'];
+export const BUILD_ORDER = ['runway', 'taxiway', 'standS', 'standM', 'standL', 'road', 'pad', 'lot', 'shack', 'regional', 'commuter', 'mainline', 'hub', 'thangar', 'hangar', 'tower', 'fuelpump', 'fuelfarm', 'flightschool', 'diner', 'mxhangar', 'fbo', 'deicepad', 'rental', 'cargo', 'garage', 'subway', 'weatherstation', 'obsdeck', 'skydive', 'helipad', 'celllot', 'security', 'museum', 'catering', 'longpark', 'solarfarm', 'mover', 'crewbase', 'firestation', 'ils', 'pave', 'papi', 'bulldoze'];
 export const TERMINAL_KINDS = ['shack', 'regional', 'commuter', 'mainline', 'hub'];
 export const TERMINAL_LEVEL = { shack: 1, regional: 5, commuter: 10, mainline: 15, hub: 20 };
 
@@ -207,6 +219,9 @@ export const WEATHER_KINDS = {
   rain: { name: 'Rain', icon: '🌧️', ceiling: 1800, vis: 4 },
   storm: { name: 'Thunderstorms', icon: '⛈️', ceiling: 2500, vis: 3 },
   snow: { name: 'Snow', icon: '🌨️', ceiling: 1500, vis: 1.5 },
+  tstorm: { name: 'Severe Storm', icon: '⛈️', ceiling: 1200, vis: 1.5, severe: true },
+  heavysnow: { name: 'Heavy Snow', icon: '❄️', ceiling: 800, vis: 0.75, severe: true },
+  icestorm: { name: 'Ice Storm', icon: '🧊', ceiling: 900, vis: 1.0, severe: true },
 };
 export const SEASONS = ['Winter', 'Spring', 'Summer', 'Fall'];
 export const SEASON_WEIGHTS = [
@@ -219,7 +234,7 @@ export const SEASON_TEMP_F = [24, 55, 82, 52];
 export const WEATHER_PERIOD_S = 6 * 3600;     // weather changes every 6 game hours (update 32: 10 real minutes by day, ~3.3 at night)
 // update 31 made the game clock fast (10 real minutes a day); update 32 makes it uneven: see DAWN_H / DUSK_H below.
 // S.simTime stays in real-paced milliseconds (every patience / turnaround / walk / train timer reads it); the time of day, weather,
-// seasons, rent and the hotel's midnight read the game clock (WX.gameNow), anchored in S.clk.
+// seasons and rent read the game clock (WX.gameNow), anchored in S.clk.
 export const CLOCK_RATE = 144;   // update 31's even rate: only used to read an un-upgraded update 31 anchor
 // update 32: uneven day / night. A game day is 30 real minutes: daytime (06:00-21:00) lasts 25 real minutes and night
 // (21:00-06:00) 5 real minutes. See weather.js gameNow().
@@ -247,7 +262,7 @@ export const LIVE = { gaEvery: [90, 160], airlineEvery: [220, 340], holdLimit: 1
 export const OFFLINE = { gaDay: 2.5, gaNight: 0.6, airlineDay: 1.5, airlineNight: 0.3 };
 
 // update 9: overnight rent, paid at midnight game time
-export const RENT = { tiedown: 25, stand: { 2: 60, 3: 120, 4: 200 } };   // per night: GA tie-down; ramp / jet / widebody stands (not terminal gates). Hangars carry their own rent in BUILD.
+export const RENT = { tiedown: 20, stand: { 2: 50, 3: 100, 4: 180 } };   // per night: GA tie-down; ramp / jet / widebody stands (not terminal gates). Hangars carry their own rent in BUILD.
 export const PAVED_FEE_BONUS = 0.25;                  // update 10: asphalt strips earn +25% landing fees
 export const PAVE_COST_PER_BLOCK = 150;
 export const rentOf = (kind) => (BUILD[kind] && BUILD[kind].rent) || 0;
@@ -341,8 +356,28 @@ export const U26 = {
   // Cargo Hangar: overnight freighters (FreightLine Feeder). Live: one every ~5-9 min, at most 2 on the field per hangar.
   cargo: { every: [80, 130], from: 21, to: 6, fee: { regional: 700, jet: 1400 }, xp: 12, jetChance: 0.35, max: 2, offline: 1.0 },
   garage: { spaces: 44, fee: 18 },
-  // Hotel: rooms booked each night = base + level + share of the day's landings, late flights and freighters (capped per hotel)
-  hotel: { base: 6, perLevel: 1.2, perLanding: 0.25, perLate: 1.5, lateCap: 10, perCargo: 1.0, rooms: 60, rate: 90 },
   // Subway: a share of every flight's traveler parties ride the train (no road or space needed) and pay a transit fee.
   subway: { share: 0.35, fee: 15, every: 120, arrive: 14, dwell: 20 },
+};
+
+// ------------------------------------------------------------------ update 33: severe weather, 6 emergencies, holiday rush, 12 buildings
+export const U33 = {
+  hotelRefund: 45000,
+  wxTiers: {
+    1: { name: 'Instrument Mast', days: 2, periods: 8, cost: 14000, level: 3 },
+    2: { name: 'Radar Dome', days: 3, periods: 12, cost: 35000, level: 6 },
+    3: { name: 'Doppler Radar Tower', days: 7, periods: 28, cost: 95000, level: 10 },
+  },
+  helipad: { every: [75, 130], fee: { medevac: 450, news: 340, tour: 280 }, xp: 8 },
+  obsdeck: { happyBonus: 0.08, every: [110, 170], fee: 95 },
+  museum: { every: [120, 180], ticket: 320, nightly: 600 },
+  catering: { fee: { regional: 120, jet: 220, heavy: 360 }, happyBonus: 0.05 },
+  security: { stayCut: 0.15, safetyBonus: 0.08, incidentEvery: [190, 310], incidentPay: 220, incidentXP: 10 },
+  mover: { paxBonus: 0.15, transferFee: 90 },
+  celllot: { spaces: 24, fee: 16 },
+  solarfarm: { costCut: 0.20, nightlyCredit: 450 },
+  skydive: { every: [85, 145], fee: 210, xp: 6 },
+  crewbase: { payoutBonus: 0.20, nightlySim: 1100 },
+  longpark: { spaces: 60, fee: 22 },
+  holiday: { spawnMult: 1.30, paxMult: 1.25, fareMult: 1.20, vipChance: 0.22, charterChance: 0.28 },
 };

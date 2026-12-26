@@ -499,3 +499,20 @@ body.inside #notesBtn, body.inside #goalsBtn { display: none; }
 body.moving .hammer { opacity: .55; }
 body.building:not(.moving) .movebtn { display: none; }
 @media (max-height: 520px) { .movebtn { bottom: calc(94px + var(--sa-b)); width: 56px; height: 50px; } }
+
+/* update 33: emergency quick-response card, holiday/lightning banner, multi-day forecast */
+.u33-banner{position:fixed;top:calc(env(safe-area-inset-top,0px) + 92px);left:50%;transform:translateX(-50%);z-index:24;background:rgba(255,250,240,.94);color:#2B3A4A;border:1.5px solid rgba(47,111,208,.25);border-radius:999px;padding:4px 12px;font-size:12px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.12);white-space:nowrap;pointer-events:none}
+.u33-banner.bolt{background:#FFF3CD;color:#7A4B00;border-color:#F0B429}
+.emerg-card{position:fixed;top:calc(env(safe-area-inset-top,0px) + 122px);left:50%;transform:translateX(-50%);width:min(358px,calc(100vw - 24px));z-index:35;background:#FFFBF2;border:2px solid #D9483B;border-radius:16px;padding:12px 14px;box-shadow:0 10px 28px rgba(0,0,0,.22);color:#23303D}
+.emerg-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:800;font-size:14px;color:#B82E22;margin-bottom:4px}
+.emerg-desc{font-size:12.5px;line-height:1.35;margin-bottom:9px;color:#344454}
+.emerg-btns{display:flex;flex-direction:column;gap:6px}
+.emerg-btn{display:flex;flex-direction:column;align-items:flex-start;text-align:left;width:100%;padding:8px 10px;border-radius:11px;border:1.5px solid #D6D0C4;background:#FFFFFF;color:#23303D;font-weight:700;font-size:13px;cursor:pointer}
+.emerg-btn.primary{background:#2F6FD0;border-color:#265DB0;color:#FFFFFF}
+.emerg-btn small{font-weight:500;font-size:11px;opacity:.85;margin-top:2px}
+.fc-lock{background:#F5EFE4;border:1.5px dashed #CBBFA8;border-radius:14px;padding:12px;text-align:center;margin:8px 0}
+.fc-days{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.fc-day-row{display:flex;align-items:center;gap:10px;background:#FAF6EE;border:1px solid #E5DDD0;border-radius:12px;padding:8px 10px}
+.fc-day-lbl{min-width:86px;font-weight:700;font-size:12.5px;color:#2B3A4A}
+.fc-day-slots{display:flex;gap:6px;flex:1;justify-content:space-between;font-size:12px}
+.fc-slot{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:46px}

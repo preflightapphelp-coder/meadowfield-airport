@@ -1,5 +1,5 @@
 // Player intents -> validated state changes. On a future server this is the message handler.
-import { FUEL_SECS, CLOCK_RATE } from './data.js';
+import { FUEL_SECS, CLOCK_RATE , U33 } from './data.js';
 import { BUILD, VEHICLES, CREWS, AIRLINES, XP, runwayCost, taxiwayCost, runwayCapFt, ft, FT_PER_UNIT, PARCEL, parcelPrice, BIG_SPEND, TERMINAL_LEVEL, START_WALLET, AC, OUTFITS, PAVE_COST_PER_BLOCK } from './data.js';
 import { distToSeg, projT, clamp, inOBB, toWorld, fmtMoney, segIntersect, obbCorners, angDiff, pushOut } from './util.js';
 import { nid, objById, vehById, placeBuilding, parcelAt, parcelRect, ownsPoint, obbOf, runways, buildings, highestTier, terminalLayout } from './world.js';
@@ -7,6 +7,7 @@ import { parkVehicle } from './sim.js';
 import { crewHopOut } from './crew.js';   // update 28
 import { feed, emit, addXP, spend, earn, getGraph, rwyEnds, rwyName, rwyLen, doRefuel, doRepair, levelFor, seedParked, spawnFlight, reroute, autoTow, gatesConnected } from './sim.js';
 import { doBags, doPush, doMarshal, doRespond, clearHazard, clearTakeoff, goalTick, isReady } from './jobs.js';
+import { autoConnect } from './landside.js';
 import { HIRE_FEE_DAYS, vehicleCost } from './data.js';
 import * as WX from './weather.js';
 import { startFix, skipIntro, buildLocked } from './intro.js';
@@ -251,7 +252,23 @@ export function apply(S, slot, cmd) {
       f.fuelBy = v.id; v.spd = 0; p.input = { x: 0, z: 0 };
       return { ok: true, dur: FUEL_SECS };
     }
-    case 'mxFix': return mxStart(S, slot, cmd.fid);   // update 25: inspect / fix a visiting plane by hand (Maintenance Hangar)
+    case 'mxFix': return mxStart(S, slot, cmd.fid);
+    case 'emergChoice': return resolveEmergency(S, slot, cmd.choice, u25Helpers());
+    case 'upgradeBuilding': {
+      const o = objById(S, cmd.id);
+      if (!o || o.type !== 'building' || o.kind !== 'weatherstation') return { ok: false, why: 'Cannot upgrade this building' };
+      const cur = Math.max(1, Math.min(3, Math.round(o.tier || 1)));
+      if (cur >= 3) return { ok: false, why: 'Already at max tier (Doppler Radar Tower)' };
+      const next = cur + 1, spec = U33.wxTiers[next];
+      if (!S.testMode && S.level < spec.level) return { ok: false, why: `Unlocks at Level ${spec.level}` };
+      if (!canAfford(S, spec.cost)) return { ok: false, why: `Need ${fmtMoney(spec.cost)}` };
+      spend(S, spec.cost);
+      o.tier = next;
+      bump(S);
+      addXP(S, next === 2 ? 40 : 80, 'build');
+      feed(S, 'build', `📡 ${p.name} upgraded Weather Station to Tier ${next}: ${spec.name} (${spec.days}-day forecast)!`, true, slot);
+      return { ok: true, tier: next };
+    }   // update 25: inspect / fix a visiting plane by hand (Maintenance Hangar)
     case 'repair': {
       const v = vehById(S, p.vehicle), r = objById(S, cmd.rid);
       if (!v || v.type !== 'ops' || !r || !r.broken) return { ok: false };
@@ -575,6 +592,7 @@ function build(S, slot, cmd) {
       for (const ob of old) for (const c of blockCells(ob)) addBlock(S, { k: 'pad', gx: c.gx, gz: c.gz }, slot);
     }
     created = placeBuilding(S, tool, cmd.x, cmd.z, cmd.yaw || 0, slot);
+    if (B.tier >= 2) { try { if (autoConnect(S, created[0], 60, { noLot: true })) pavementChanged(S); } catch (e) { } }
     if (pv.repave && pv.repave.length) pavementChanged(S);
   }
   bump(S);
