@@ -20,6 +20,8 @@ import { connectorPath } from './siting.js';
 import { cmdGoIn, cmdGoOut, cmdPlace, cmdRemove, doTask } from './interior.js';
 import { introOn, worn as introWorn } from './intro.js';
 import { curbRect, cellHitsLocalRect } from './blocks.js';
+import { resolveEmergency } from './u33.js';   // update 35: was missing, so tapping an emergency option threw and did nothing
+import { u25Helpers } from './sim.js';
 import { blockTool, hwyRow, previewBlocks, addBlock, rebuildPavement, occMap, ckey, cellCenter, blockCells, toolBlock, runwayRuns, runCells, CELL } from './blocks.js';
 import { truckCan, truckGal, galNeed, mxStart } from './u25.js';   // update 25
 

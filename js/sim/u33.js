@@ -15,7 +15,7 @@ export function u33Init() {
     v: 1,
     roadsFixed: false,
     emerg: null,
-    emergNext: 180,
+    emergNext: 3600,   // update 35: rare, see EMERG_GAP
     emergDone: 0,
     helis: [],
     caters: [],
@@ -32,7 +32,9 @@ export function U33State(S) {
   if (!Array.isArray(u.helis)) u.helis = [];
   if (!Array.isArray(u.caters)) u.caters = [];
   if (!Array.isArray(u.shuttles)) u.shuttles = [];
-  if (!Number.isFinite(u.emergNext)) u.emergNext = 180;
+  if (!Number.isFinite(u.emergNext)) u.emergNext = 3600;
+  // update 35: at most one emergency per hour of play, random 60-120 min gap. Old saves with the short 5-9 min timer get a fresh rare gap once.
+  if (u.emergGapV !== 35) { u.emergGapV = 35; if (u.emergNext < 3600) u.emergNext = rr(S, 3600, 7200); }
   if (!Number.isFinite(u.emergDone)) u.emergDone = 0;
   return u;
 }
@@ -305,7 +307,7 @@ export function resolveEmergency(S, slot, choiceId, H) {
   H.feed(S, 'rescue', `${msg} (+${fmtMoney(paid)}, +${xp} XP)`, true, slot);
   u.emerg = null;
   u.emergDone++;
-  u.emergNext = rr(S, 320, 540);   // 5.3 to 9 real minutes until next emergency (never overwhelms solo play)
+  u.emergNext = rr(S, 3600, 7200);   // update 35: random 60-120 minutes of active play until the next emergency
   return { ok: true, paid, xp };
 }
 
@@ -331,7 +333,7 @@ export function u33Tick(S, dt, live, H) {
           const picked = pick(S, pool);
           triggerEmergency(S, picked.kind, H);
         } else {
-          u.emergNext = 120;
+          u.emergNext = 600;
         }
       }
     }

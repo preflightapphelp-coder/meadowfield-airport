@@ -341,19 +341,31 @@ export class UI {
     const def = emergDef(em.kind);
     if (!def) { ec.classList.add('hidden'); return; }
     const sec = Math.max(0, Math.ceil(em.ttl || 0));
-    const key = em.id + ':' + Math.floor(sec / 2);
-    if (this._emKey === key) return;
-    this._emKey = key;
-    ec.classList.remove('hidden');
-    ec.innerHTML = `<div class="emerg-head"><span>${def.icon} ${esc(def.title)}</span><span>${sec}s</span></div>
+    // update 35: build the card once per emergency and only update the countdown text afterwards. Rebuilding the buttons
+    // every couple of seconds replaced them mid-tap, so on iPhone the tap landed on a button that no longer existed.
+    if (this._emKey !== em.id || !ec.querySelector('[data-em]')) {
+      this._emKey = em.id;
+      ec.classList.remove('hidden');
+      ec.innerHTML = `<div class="emerg-head"><span>${def.icon} ${esc(def.title)}</span><span class="emerg-secs">${sec}s</span></div>
       <div class="emerg-desc">${esc(def.desc(S, em))}</div>
-      <div class="emerg-btns">${def.choices.map((ch, idx) => `<button class="emerg-btn ${idx === 0 ? 'primary' : ''}" data-em="${ch.id}"><span>${esc(ch.label)}</span><small>${esc(ch.hint)}</small></button>`).join('')}</div>`;
-    ec.querySelectorAll('[data-em]').forEach(btn => {
-      btn.onclick = () => {
-        const r = this.g.T.send({ type: 'emergChoice', choice: btn.dataset.em });
+      <div class="emerg-btns">${def.choices.map((ch, idx) => `<button class="emerg-btn ${idx === 0 ? 'primary' : ''}" data-em="${esc(ch.id)}"><span>${esc(ch.label)}</span><small>${esc(ch.hint)}</small></button>`).join('')}</div>`;
+    } else {
+      ec.classList.remove('hidden');
+      const t = ec.querySelector('.emerg-secs'); if (t && t.textContent !== sec + 's') t.textContent = sec + 's';
+    }
+    if (!ec._emBound) {
+      ec._emBound = true;
+      // one delegated handler on the card itself, so it keeps working whatever happens to the buttons
+      const choose = (btn) => {
+        if (!btn || ec._emBusy) return;
+        ec._emBusy = true; setTimeout(() => { ec._emBusy = false; }, 400);
+        let r = null;
+        try { r = this.g.T.send({ type: 'emergChoice', choice: btn.dataset.em }); } catch (e) { console.warn('emergency choice', e); }
         if (r && r.ok) { this.toast(`Emergency handled! +${fmtMoney(r.paid)} · +${r.xp} XP`, 'imp'); ec.classList.add('hidden'); this._emKey = ''; }
+        else if (r && r.why) this.toast(r.why, 'bad');
       };
-    });
+      ec.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-em]'); if (b) choose(b); });
+    }
   }
 
   renderCoach() {
