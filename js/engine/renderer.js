@@ -239,7 +239,11 @@ export class Renderer {
     gl.disable(gl.CULL_FACE);
     // --- shadow pass
     const useShadow = this.shadowsEnabled && F.shadowOn;
-    if (useShadow) {
+    // update 34: refresh the shadow map every other frame (it barely changes between frames), halving shadow draw calls
+    this._sf = (this._sf || 0) + 1;
+    const refreshShadow = useShadow && (this._sf % 2 === 1 || this._shadowFor !== this.shadowTex || F.shadowEveryFrame);
+    if (refreshShadow) {
+      this._shadowFor = this.shadowTex;
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
       gl.viewport(0, 0, this.shadowSize, this.shadowSize);
       gl.enable(gl.DEPTH_TEST); gl.depthMask(true);

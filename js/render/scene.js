@@ -10,7 +10,7 @@ import { rwyEnds, rwyLen, snowAvg } from '../sim/sim.js';
 import { standWidth } from '../sim/graph.js';
 import { TWY_W, RWY_W, hwyRow, occMap, laneCellMap, APRON_KINDS, hangarFront } from '../sim/blocks.js';
 import { fillet, quarter, rect, halfCell, cellRect, cellMid, driveway, drawDriveway, gridDir, terminalApron, hangarApron, N4, RD, KERB, PAD_COL, PAD_JOINT, DASH } from './joins.js';
-import { hwyZ, hwyEastX, roadNet, landDoor, spurEnd } from '../sim/landside.js';
+import { hwyZ, hwyEastX, roadNet, landDoor, spurEnd, terminalCarRoute, terminalCarPose } from '../sim/landside.js';
 import { isHolidayRush } from '../sim/u33.js';
 import { landsideItems } from './people.js';
 import * as WX from '../sim/weather.js';
@@ -939,8 +939,20 @@ export class World3D {
           if (!low && u < 4.6) {
             const lane = (x) => W(x, -d / 2 - 11.4);
             const cx = u < 1.6 ? -w / 2 - 6 + (x0 + w / 2 + 6) * (u / 1.6) : u < 3 ? x0 : x0 + (u - 3) / 1.6 * (w / 2 + 6 - x0);
-            const cp = lane(cx);
-            items.push({ mesh: this.get('curbcar' + (id % 4), () => { const m = new MB(); const col = ['#C9473B', '#3E6FB8', '#E8E2D2', '#4C8A5A'][id % 4]; m.box(0, 0.35, 0, 1.9, 0.8, 4.0, col); m.box(0, 1.1, -0.2, 1.6, 0.7, 2.2, '#9CC8E8'); m.box(0, 0.1, 0, 2.0, 0.3, 4.1, '#2A2D33'); return m; }), m: trs(cp.x, 0, cp.z, b.yaw + Math.PI / 2, 0, 0, 1, 1, 1) });
+            let cp = lane(cx), cyaw = b.yaw + Math.PI / 2;
+            // update 34: drive in along the road network to the curb, wait, then drive back out along the roads
+            const rt = tc && tc.conn ? terminalCarRoute(S, netT, tc, j, M) : null;
+            if (rt && rt.total > 1) {
+              const sm = (t) => t * t * (3 - 2 * t);
+              let dist, dir = 1;
+              if (u < 1.6) dist = rt.inLen * sm(u / 1.6);
+              else if (u < 3) dist = rt.inLen;
+              else { dist = rt.inLen + (rt.total - rt.inLen) * sm((u - 3) / 1.6); dir = -1; }
+              const q = terminalCarPose(rt, dist);
+              cp = q; cyaw = dir > 0 ? q.yaw : q.yaw + Math.PI;
+              if (u >= 1.6 && u < 3) cyaw = b.yaw + Math.PI / 2;
+            }
+            items.push({ mesh: this.get('curbcar' + (id % 4), () => { const m = new MB(); const col = ['#C9473B', '#3E6FB8', '#E8E2D2', '#4C8A5A'][id % 4]; m.box(0, 0.35, 0, 1.9, 0.8, 4.0, col); m.box(0, 1.1, -0.2, 1.6, 0.7, 2.2, '#9CC8E8'); m.box(0, 0.1, 0, 2.0, 0.3, 4.1, '#2A2D33'); return m; }), m: trs(cp.x, 0, cp.z, cyaw, 0, 0, 1, 1, 1) });
           }
           if (u >= 2.2 && u < 7.2) { const t = (u - 2.2) / 5, q = lerpPos(curb, door, t); paxItem(id, q.x, q.z, q.yaw, j, true); }
         }

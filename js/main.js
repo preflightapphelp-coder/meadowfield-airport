@@ -96,6 +96,9 @@ class Game {
     const watchDpr = () => { const mq = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`); mq.addEventListener('change', () => { this.resize(); watchDpr(); }, { once: true }); };
     try { watchDpr(); } catch (e) {}
     document.addEventListener('visibilitychange', () => this.onVisibility());
+    const markInput = () => { this._lastInput = performance.now(); };
+    for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) window.addEventListener(ev, markInput, { passive: true, capture: true });
+    this._lastInput = performance.now();
     window.addEventListener('pagehide', () => { if (this.T.closing) this.T.closing(); this.T.goAway(); });
     Auth.init(); Sync.init();   // update 30: a saved sign-in refreshes itself and merges saves in the background; signed out does nothing
     this.ui.showJoin();
@@ -113,7 +116,10 @@ class Game {
     const r = this.canvas.getBoundingClientRect();
     const w = Math.max(1, r.width || window.innerWidth), h = Math.max(1, r.height || window.innerHeight);
     const g = this.settings.gfx, dev = window.devicePixelRatio || 1;
-    const GFX = { low: { dpr: 0.75, cap: 0.9e6, shadow: 0 }, normal: { dpr: 1.5, cap: 2.4e6, shadow: 1024 }, sharp: { dpr: 3, cap: 8.3e6, shadow: 2048 } }[g];
+    const phone = Math.min(window.screen.width || 9999, window.screen.height || 9999) <= 500 || (navigator.maxTouchPoints > 1 && Math.min(w, h) <= 500);
+    const saver = !!this.settings.battery;
+    const GFX = { low: { dpr: 0.75, cap: 0.9e6, shadow: 0 }, normal: phone ? { dpr: 1.15, cap: 1.3e6, shadow: 768 } : { dpr: 1.5, cap: 2.4e6, shadow: 1024 }, sharp: { dpr: 3, cap: 8.3e6, shadow: 2048 } }[g];
+    if (saver) { GFX.dpr = Math.min(GFX.dpr, 1); GFX.cap = Math.min(GFX.cap, 0.9e6); GFX.shadow = GFX.shadow ? 512 : 0; }
     let dpr = Math.min(dev, GFX.dpr);
     if (w * h * dpr * dpr > GFX.cap) dpr = Math.sqrt(GFX.cap / (w * h));
     this.R.resize(w, h, dpr);
@@ -232,6 +238,14 @@ class Game {
   // ------------------------------------------------------------ main loop
   loop(now) {
     requestAnimationFrame((t) => this.loop(t));
+    // update 34: cap the frame rate (about 30 fps, 20 fps in Battery saver) so phones stay cooler.
+    // Hidden tabs draw nothing; an idle airport (no touch for 20 s) drops to about 15 fps.
+    if (document.hidden) { this.last = now; return; }
+    const saver = !!(this.settings && this.settings.battery);
+    const idle = this._lastInput && now - this._lastInput > 20000 && !(this.stick && (this.stick.x || this.stick.y));
+    const minGap = idle ? 66 : saver ? 49 : 32.5;
+    if (this._lastFrame && now - this._lastFrame < minGap) return;
+    this._lastFrame = this._lastFrame && now - this._lastFrame < 200 ? this._lastFrame + minGap : now;
     const dt = Math.min(0.5, (now - this.last) / 1000);
     this.last = now; this.time += dt;
     const S = this.S || this.demo;
@@ -935,6 +949,7 @@ class Game {
       if (this.gesture && this.gesture.lp) clearTimeout(this.gesture.lp);
       const [a, b] = [...this.ptrs.values()];
       this._zoomTo = null;
+      this.dragLine = null;
       this.gesture = { type: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), z0: this.cam.zoom, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
       if (this.paint || this.moving) { this.paint = null; this.moving = null; this.refreshPreview(); }
     }
@@ -968,7 +983,13 @@ class Game {
       this.lineLive();
       return;
     }
+    if (G.type === 'draw') { this.drawMove(e); return; }
     if (G.type === 'block') {
+      // update 34: with a road or taxiway tool, a one-finger drag draws the line (two fingers still move the map).
+      // Runways and concrete keep the update 20 rule: dragging moves the map.
+      if ((this.tool === 'road' || this.tool === 'taxiway') && this.line && Math.hypot(e.clientX - G.sx, e.clientY - G.sy) > 9) {
+        clearTimeout(G.lp); G.type = 'draw'; this.drawStart(G); this.drawMove(e); return;
+      }
       // update 20: a one-finger drag in build mode only ever moves the map. Nothing is painted or placed by dragging.
       if (Math.hypot(e.clientX - G.sx, e.clientY - G.sy) <= 9) return;
       clearTimeout(G.lp); G.type = 'pan';
@@ -997,7 +1018,8 @@ class Game {
     if (G && G.type === 'pinch') { if (this.ptrs.size === 1) { const [p] = [...this.ptrs.values()]; this.gesture = { type: 'pan', lx: p.x, ly: p.y }; } else this.gesture = null; return; }
     if (!G) return;
     if (G.lp) clearTimeout(G.lp);
-    if (G.type === 'block' && !cancel) { if (LINE_TOOLS.includes(this.tool)) this.lineTap(e); else this.commitBlocks(G, e); }
+    if (G.type === 'draw') { if (!cancel) this.drawEnd(); else { this.dragLine = null; this.refreshPreview(); } }
+    else if (G.type === 'block' && !cancel) { if (LINE_TOOLS.includes(this.tool)) this.lineTap(e); else this.commitBlocks(G, e); }
     else if (G.type === 'move' && !cancel) this.commitMove();
     else if (G.type === 'place' && !cancel && Math.hypot(e.clientX - G.sx, e.clientY - G.sy) < 9 && !this.place) { const g = this.ground(e); this.place = this.snapPlace(g.x, g.z, Math.PI); this.refreshPreview(); }
     else if (G.type === 'maybe' && !cancel && performance.now() - G.t < 600) { const l = this.toLocal(e); this.onTap(l.x, l.y); }
@@ -1007,6 +1029,59 @@ class Game {
   // ------------------------------------------------------------ update 20: point-to-point roads, taxiways and runways
   // Tap sets the start, tap again sets the end (snapped to a road/taxiway/runway/terminal front nearby), the line and its cost
   // show live, Confirm builds it and the end becomes the next start, Cancel steps back, Done leaves. Dragging only pans.
+  // ---- update 34: drag-to-draw for roads and taxiways
+  drawStart(G) {
+    const L = this.line; if (!L) return;
+    const c = G.c0;
+    const q = this.lineSnap(cellCenter(c.gx, c.gz), L.a && !L.b ? L.a : null);
+    // start from the chained start if there is one, otherwise from where the finger went down (snapped to a nearby road / taxiway)
+    this.dragLine = { a: L.a && !L.b ? { gx: L.a.gx, gz: L.a.gz } : { gx: q.gx, gz: q.gz }, b: null, cells: null };
+    this.dragLine.b = { ...this.dragLine.a };
+  }
+  drawMove(e) {
+    const D = this.dragLine; if (!D) return;
+    const g = this.ground(e), c = cellAt(g.x, g.z);
+    let end = { gx: c.gx, gz: c.gz };
+    // snap the end onto a nearby road / taxiway / runway / terminal front so segments join up
+    const sn = this.lineSnap(g, null);
+    if (sn && sn.snap && Math.abs(sn.gx - c.gx) <= 1 && Math.abs(sn.gz - c.gz) <= 1) end = { gx: sn.gx, gz: sn.gz };
+    if (D.b && end.gx === D.b.gx && end.gz === D.b.gz) return;
+    D.b = end; D.snap = !!(sn && sn.snap);
+    D.cells = this.elbowAnchors(D.a, end);
+    this.refreshPreview();
+  }
+  // L-shaped path from a to b: straight if aligned, otherwise one clean corner. Picks the elbow that crosses fewer blocked squares.
+  elbowAnchors(a, b) {
+    if (a.gx === b.gx || a.gz === b.gz) return rowAnchors(a, b, 1);
+    const mk = (corner) => {
+      const out = [];
+      const sx = Math.sign(corner.gx - a.gx), sz = Math.sign(corner.gz - a.gz);
+      if (sx) for (let x = a.gx; x !== corner.gx + sx; x += sx) out.push({ gx: x, gz: a.gz });
+      else if (sz) for (let z = a.gz; z !== corner.gz + sz; z += sz) out.push({ gx: a.gx, gz: z });
+      else out.push({ gx: a.gx, gz: a.gz });
+      const sx2 = Math.sign(b.gx - corner.gx), sz2 = Math.sign(b.gz - corner.gz);
+      if (sx2) for (let x = corner.gx + sx2; sx2 > 0 ? x <= b.gx : x >= b.gx; x += sx2) out.push({ gx: x, gz: corner.gz });
+      else if (sz2) for (let z = corner.gz + sz2; sz2 > 0 ? z <= b.gz : z >= b.gz; z += sz2) out.push({ gx: corner.gx, gz: z });
+      return out;
+    };
+    const c1 = { gx: b.gx, gz: a.gz }, c2 = { gx: a.gx, gz: b.gz };
+    const p1 = mk(c1), p2 = mk(c2);
+    const occ = occMap(this.S), tool = this.tool;
+    const bad = (cells) => cells.filter(c => { const o = occ.get(ckey(c.gx, c.gz)); if (!o) return !!cellBlockedByObjects(this.S, c.gx, c.gz, tool); return !(tool === 'road' ? o.k === 'road' : ['taxiway', 'runway', 'stand'].includes(o.k)); }).length;
+    return bad(p2) < bad(p1) ? p2 : p1;
+  }
+  drawEnd() {
+    const D = this.dragLine; this.dragLine = null;
+    if (!D || !D.b || (D.a.gx === D.b.gx && D.a.gz === D.b.gz)) { this.refreshPreview(); return; }
+    const cells = D.cells || this.elbowAnchors(D.a, D.b);
+    const r = this.T.send({ type: 'blocks', tool: this.tool, cells, wd: this.blockWidth });
+    if (!r.ok) this.ui.toast(r.why || 'Can’t build there', 'bad');
+    else if (r.skipped) this.ui.toast(`Placed ${r.placed}, skipped ${r.skipped} taken square${r.skipped > 1 ? 's' : ''} · Undo removes it`);
+    const L = this.line;
+    if (L) { L.a = r.ok ? { gx: cells[cells.length - 1].gx, gz: cells[cells.length - 1].gz } : null; L.b = null; if (r.ok) L.n++; }
+    this._live = null; this._liveKey = '';
+    this.refreshPreview();
+  }
   lineTargetOk(gx, gz, occ, extra) {
     const tool = this.tool, S = this.S, k = ckey(gx, gz);
     if (occ.has(k) || onHighway(S, gx, gz)) return false;
@@ -1081,7 +1156,7 @@ class Game {
     $('bbDone').textContent = L.n ? 'Done' : 'Done';
     if (!L.a) {
       $('bbOk').classList.add('hidden');
-      this.setHint(L.n ? `Built! Tap a square to start the next ${nm}, or tap Done` : tool === 'pad' ? 'Tap one corner of the concrete, then the opposite corner · it can go right up under buildings' : tool === 'road' ? 'Tap where the road starts · start at the end of the Hwy 9 access road (green dots) · drag to move the map' : `Tap where the ${nm} starts · green dots are where it connects · drag to move the map${wn}`, L.n ? 'good' : '');
+      this.setHint(L.n ? `Built! Tap a square to start the next ${nm}, or tap Done` : tool === 'pad' ? 'Tap one corner of the concrete, then the opposite corner · it can go right up under buildings' : tool === 'road' ? 'Tap where the road starts · start at the end of the Hwy 9 access road (green dots) · drag to draw it (two fingers move the map)' : `Tap where the ${nm} starts · green dots are where it connects · ${tool === 'taxiway' ? 'drag to draw it (two fingers move the map)' : 'drag to move the map'}${wn}`, L.n ? 'good' : '');
       $('bbCost').textContent = S.testMode ? 'Free' : fmtMoney(Math.round(B.cost * (tool === 'road' || tool === 'pad' ? 1 : [0, 0.75, 1, 1.5][this.blockWidth]))) + ' / block';
       return;
     }
@@ -1448,6 +1523,15 @@ class Game {
         const pv = previewBlocks(S, mt, [this.moving.at], { ignore: bk.id });
         this.preview = pv; drawRes(pv);
         this.setHint(pv.ok ? 'Release to drop it here' : pv.why, pv.ok ? 'good' : 'bad');
+      } else if (this.line && this.dragLine && this.dragLine.b) {
+        const D = this.dragLine, cells = D.cells || [D.a];
+        const pv = previewBlocks(S, tool, cells, { wd: this.blockWidth });
+        this.preview = pv; drawRes(pv);
+        const ring = (q, col) => { const c = cellCenter(q.gx, q.gz); m.disc(c.x, c.z, 3.2, 0.4, col, 18, 0.95); m.disc(c.x, c.z, 1.8, 0.41, '#FFFFFF', 14, 0.95); };
+        ring(D.a, '#2F6FD0'); ring(D.b, D.snap ? '#4FD36B' : (pv.ok ? '#F7C948' : '#F06A55'));
+        const label = `${pv.place.length} block${pv.place.length === 1 ? '' : 's'}`;
+        $('bbCost').textContent = S.testMode ? 'Free' : fmtMoney(pv.cost || 0);
+        this.setHint(pv.ok ? `${label} · release to build${D.snap ? ' · connects ✓' : ''} · Undo removes it` : `${pv.why || 'Can’t build there'} · release to cancel`, pv.ok ? 'good' : 'bad');
       } else if (this.line) {
         this.lineRender(m, drawRes, sq);
       } else if (this.paint) {

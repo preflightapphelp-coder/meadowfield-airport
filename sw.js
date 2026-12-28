@@ -1,5 +1,5 @@
 // Network-first service worker: works offline after the first visit, never serves stale code when online.
-const CACHE = 'meadowfield-v33';
+const CACHE = 'meadowfield-v34';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', (e) => {

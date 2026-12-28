@@ -3,7 +3,7 @@
 import { U33, BUILD, TERMINAL_KINDS, inc } from './data.js';
 import { rnd, rr, pick, fmtMoney } from './util.js';
 import * as WX from './weather.js';
-import { roadNet, roadPath, repairLandsideRoads } from './landside.js';
+import { roadNet, roadPath, repairLandsideRoads, repairTerminalFronts } from './landside.js';
 
 export const hasB = (S, kind) => (S.objects || []).some(o => o.type === 'building' && o.kind === kind);
 export const countB = (S, kind) => (S.objects || []).filter(o => o.type === 'building' && o.kind === kind).length;
@@ -117,6 +117,8 @@ export function upgrade33(S) {
     u.roadsFixed = true;
     try { repairLandsideRoads(S); } catch (e) { console.warn('road repair', e); }
   }
+  // update 34: full-width frontage road along every connected airline terminal (idempotent, adds only)
+  try { repairTerminalFronts(S); } catch (e) { console.warn('terminal front repair', e); }
 }
 
 // ------------------------------------------------------------------ 6 new emergency types

@@ -654,3 +654,107 @@ export function expectedShare(S) {
   if (A.sub) b = U26.subway.share + (1 - U26.subway.share) * b;   // update 26: the people mover
   return b;
 }
+
+// ---- update 34: terminal frontage roads. Every airline terminal gets a real full-width road along its whole curb, joined to the
+// main road network, so the access road is never a tiny stub beside the building. Only adds road squares on empty ground in front
+// of the terminal (never removes anything, never touches player roads), so it is safe to run on every load.
+export function repairTerminalFronts(S) {
+  if (!S || !Array.isArray(S.blocks)) return false;
+  let changed = false;
+  const terms = (S.objects || []).filter(o => o.type === 'building' && TERMINAL_KINDS.includes(o.kind) && tierOf(o) >= 2);
+  for (const t of terms) {
+    const F = frontSpec(t); if (!F || !F.term) continue;
+    let net = roadNet(S);
+    let info = net.terms.find(x => x.id === t.id);
+    if (!info || !info.conn) { try { if (autoConnect(S, t, 60, { noLot: true })) { changed = true; _net = null; net = roadNet(S); info = net.terms.find(x => x.id === t.id); } } catch (e) { } }
+    if (!info || !info.conn) continue;   // no road reaches this terminal yet: nothing to extend
+    const occ = occMap(S);
+    const front = [];
+    const R = Math.ceil((F.half + 16) / CELL) + 2;
+    const c0 = cellAt2(t.x, t.z);
+    for (let gx = c0.gx - R; gx <= c0.gx + R; gx++) for (let gz = c0.gz - R; gz <= c0.gz + R; gz++) {
+      const c = cellCenter(gx, gz);
+      const dx = c.x - t.x, dz = c.z - t.z, co = Math.cos(t.yaw), si = Math.sin(t.yaw);
+      const u = dx * co - dz * si, v = F.side * (dx * si + dz * co);
+      // the row of squares directly outside the reserved curb / drop-off lane, along the terminal front
+      if (Math.abs(u) > F.half + 5.5) continue;
+      if (v < F.stop + 2 || v > F.stop + 13) continue;
+      front.push({ gx, gz, u, v });
+    }
+    if (!front.length) continue;
+    // keep only the row nearest the curb (smallest v band)
+    const vmin = Math.min(...front.map(f => f.v));
+    const row = front.filter(f => f.v < vmin + 5.5);
+    const added = [];
+    for (const f of row) {
+      const k = ckey(f.gx, f.gz);
+      if (occ.has(k)) continue;
+      if (cellBlockedByObjects(S, f.gx, f.gz, 'road')) continue;
+      if (!parcelOwned(S, f.gx, f.gz)) continue;
+      let bad = false;
+      for (const [dx, dz] of N4) { const o = occ.get(ckey(f.gx + dx, f.gz + dz)); if (o && o.k !== 'road' && o.k !== 'lot') bad = true; }
+      if (bad) continue;
+      const b = addBlock(S, { k: 'road', gx: f.gx, gz: f.gz }, null, { auto: true, front: true });
+      occ.set(k, b); added.push(f);
+    }
+    if (added.length) {
+      // if the new frontage does not touch the connected network, lay a short connector
+      _net = null;
+      const n2 = roadNet(S);
+      const linked = row.some(f => n2.conn.has(ckey(f.gx, f.gz)));
+      if (!linked) { try { autoConnect(S, t, 60, { noLot: true }); } catch (e) { } }
+      changed = true;
+    }
+  }
+  if (changed) { _net = null; S.ver = S.ver || {}; S.ver.layout = (S.ver.layout || 0) + 1; rebuildPavement(S); }
+  return changed;
+}
+function cellAt2(x, z) { return { gx: Math.floor((x + CELL / 2) / CELL), gz: Math.floor(z / CELL) }; }
+function parcelOwned(S, gx, gz) {
+  const c = cellCenter(gx, gz);
+  try { const p = parcelAt(c.x, c.z); return p < 0 || !S.parcels || !!S.parcels[p]; } catch (e) { return true; }
+}
+
+// ---- update 34: drop-off cars drive in along the real road network to the terminal curb and drive back out the same way.
+// Returns { pts, cum, total, inLen } : pts[0] is out on the road network, the curb stop is at distance inLen, and the rest is the way out.
+const _tRoutes = new Map(); let _tKey = '';
+export function terminalCarRoute(S, net, term, j = 0, M = 4) {
+  if (!term || !term.conn || !term.cell) return null;
+  const key = term.id + ':' + j + ':' + M;
+  if (_tKey !== _key) { _tRoutes.clear(); _tKey = _key; }
+  if (_tRoutes.has(key)) return _tRoutes.get(key);
+  const o = term.o, F = frontSpec(o);
+  const path = roadPath(net, term.cell);
+  if (!path.length) { _tRoutes.set(key, null); return null; }
+  const w = o.w;
+  const x0 = (-0.3 + (j + 0.5) / M * 0.6) * w * 0.5 + ((0) % 3 - 1);
+  const curb = toWorld(o, x0, -o.d / 2 - 11.4);
+  // lane direction along the terminal front (local +x)
+  const inb = path.slice();
+  // from the serving road square, step onto the drop-off lane and along it to the stop
+  const last = inb[inb.length - 1];
+  const join = Math.hypot(last.x - curb.x, last.z - curb.z) > 2 ? [curb] : [];
+  let pts = [...inb, ...join];
+  // trim the far end: keep the last ~170 units so cars are seen driving the nearby network, not crossing the whole map
+  let tot = 0; for (let i = 1; i < pts.length; i++) tot += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+  while (tot > 170 && pts.length > 2) {
+    const a = pts[0], b = pts[1], l = Math.hypot(b.x - a.x, b.z - a.z), cut = tot - 170;
+    if (l <= cut) { pts.shift(); tot -= l; } else { pts[0] = { x: a.x + (b.x - a.x) * cut / l, z: a.z + (b.z - a.z) * cut / l }; tot -= cut; }
+  }
+  const inLen = tot;
+  // way out: back along the drop-off lane to its end, then out along the road network (reverse of the way in)
+  const back = pts.slice(0, -1).reverse();
+  const full = [...pts, ...back];
+  const cum = [0];
+  for (let i = 1; i < full.length; i++) cum.push(cum[i - 1] + Math.hypot(full[i].x - full[i - 1].x, full[i].z - full[i - 1].z));
+  const r = { pts: full, cum, total: cum[cum.length - 1], inLen };
+  _tRoutes.set(key, r);
+  return r;
+}
+export function terminalCarPose(route, d) {
+  const { pts, cum } = route;
+  let i = 1;
+  while (i < pts.length - 1 && d > cum[i]) i++;
+  const a = pts[i - 1], b = pts[i], l = cum[i] - cum[i - 1] || 1, t = Math.max(0, Math.min(1, (d - cum[i - 1]) / l));
+  return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, yaw: Math.atan2(b.x - a.x, b.z - a.z) };
+}

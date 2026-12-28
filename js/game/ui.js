@@ -1207,7 +1207,7 @@ export class UI {
         <div class="kv"><span>Aircraft</span><span></span></div><input class="slider" type="range" min="0" max="1" step="0.05" value="${set.sfx}" id="volS">
         <div class="kv"><span>Vehicles &amp; work</span><span></span></div><input class="slider" type="range" min="0" max="1" step="0.05" value="${set.fx ?? 0.7}" id="volF">
         ${S.testMode ? `<h3>Traffic (Test mode)</h3><div class="chipsrow">${['quiet', 'normal', 'busy'].map(t => `<button class="btn small ${(S.traffic || 'normal') === t ? 'on' : ''}" data-tr="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div><p class="muted">Arrivals also pick up as you hire crew (now about ×${trafficFactor(S).rate.toFixed(1)}, up to ${trafficFactor(S).maxAir} inbound at once).</p>` : ''}
-        <h3>Graphics</h3><div class="chipsrow">${['low', 'normal', 'sharp'].map(k => `<button class="btn small gfx ${set.gfx === k ? 'on' : ''}" data-g="${k}">${{ low: 'Low', normal: 'Normal', sharp: 'Sharp' }[k]}</button>`).join('')}</div><p class="muted small">Low: no shadows, lower resolution (fastest). Normal: shadows, balanced. Sharp: full screen resolution.</p>
+        <h3>Graphics</h3><div class="chipsrow">${['low', 'normal', 'sharp'].map(k => `<button class="btn small gfx ${set.gfx === k ? 'on' : ''}" data-g="${k}">${{ low: 'Low', normal: 'Normal', sharp: 'Sharp' }[k]}</button>`).join('')}</div><p class="muted small">Low: no shadows, lower resolution (fastest). Normal: shadows, balanced. Sharp: full screen resolution.</p><div class="chipsrow"><button class="btn small battery ${set.battery ? 'on' : ''}" id="battBtn">${set.battery ? '🔋 Battery saver: on' : '🔋 Battery saver: off'}</button></div><p class="muted small">Battery saver draws fewer frames and uses a smaller shadow, so your phone stays cooler.</p>
         <h3>Two players</h3>
         <div class="row"><div class="grow"><div class="t1">${guest ? 'Room ' + S.room : this.g.T.hosting ? 'Room ' + S.room : 'Play together'}</div><div class="t2">Playing as ${esc(S.players[this.g.me].name)}. ${guest ? 'Live with ' + esc(S.players[otherSlot(this.g.me)].name) + '. Saved to the cloud.' : this.g.T.hosting ? (this.g.T.partnerHere ? esc(S.players[otherSlot(this.g.me)].name) + ' is here.' : 'Saved to the cloud. Waiting for your partner.') : 'Live on two phones with a room code.'}</div></div><button class="btn blue" id="swapP">${guest || this.g.T.hosting ? 'Details' : 'Play together'}</button></div>
         ${guest ? `<button class="big" id="title">Leave and go back to my airports</button>` : `<h3>Airports on this phone</h3>
@@ -1225,6 +1225,7 @@ export class UI {
       };
       $('sheet').querySelectorAll('[data-al]').forEach(b => b.onclick = () => { set.alerts = b.dataset.al; this.g.saveSettings(); render(); });
       document.querySelectorAll('.gfx').forEach(b => b.onclick = () => { set.gfx = b.dataset.g; this.g.saveSettings(); render(); });
+      const bb = document.getElementById('battBtn'); if (bb) bb.onclick = () => { set.battery = !set.battery; this.g.saveSettings(); render(); };
       $('snd').onclick = () => { set.mute = !set.mute; this.g.sound.unlock(); this.g.saveSettings(); render(); };
       $('volS').oninput = (e) => { set.sfx = +e.target.value; this.g.saveSettings(); };
       $('volF').oninput = (e) => { set.fx = +e.target.value; this.g.saveSettings(); };

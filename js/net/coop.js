@@ -268,7 +268,7 @@ export class HostTransport extends LocalTransport {
     // full snapshot when something structural changed, else every 4 s (wallet, XP, weather, clock)
     const sig = this.sig();
     this.snapDue = (this.snapDue ?? 4) - dt;
-    if (sig !== this.lastSig) this.snapDue = Math.min(this.snapDue, Math.max(0, 0.4 - (now() - (this.lastSnapAt || 0)) / 1000));
+    if (sig !== this.lastSig) this.snapDue = Math.min(this.snapDue, Math.max(0, 0.8 - (now() - (this.lastSnapAt || 0)) / 1000));   // update 34: at most ~1 structural snapshot per 0.8 s (was 0.4) to save battery and data
     if (this.snapDue <= 0) this.sendSnap(false);
   }
   sig() {
